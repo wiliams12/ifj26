@@ -63,6 +63,11 @@ struct Token next_token(FILE *input, int *current_indent_level) {
     enum scanner_state current_state = STATE_START;
     int whitespaces = 0;
 
+    // values are stored in a dynamic array
+    char *value = malloc(5); // the first 4 chars are preallocated (+ \n)
+    int capacity = 4;
+    // ---------------
+
     while (true) {
         char current = fgetc(input);
 
@@ -74,7 +79,9 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 struct Token t;
                 t.type = TOK_EOF;
                 return t;
-            } else if (current == ' ') {
+            }
+            // ---------------------------
+            else if (current == ' ') {
                 current_state = STATE_IN_INDENT;
             } else if (isalpha(current) || current == '_') {
                 current_state = STATE_IN_IDENTIFIER;
@@ -90,7 +97,19 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 fprintf(stderr, "Lexical error: Unexpected character.\n");
                 exit(1);
             }
-            // TODO: redo into a nested switch ?
+            break;
+
+        case STATE_IN_NUMBER:
+            break;
+        case STATE_IN_IDENTIFIER:
+            break;
+        case STATE_IN_INDENT:
+            break;
+        case STATE_IN_COMMENT:
+            break;
+        case STATE_IN_STRING:
+            break;
+        case STATE_IN_UNIT:
             break;
 
         default:

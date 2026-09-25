@@ -1,0 +1,1 @@
+- [ ] Agree on global styling conventions for the project

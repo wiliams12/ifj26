@@ -2,6 +2,9 @@
 
 // define token structure
 
+#include <stdbool.h>
+#include <stdio.h>
+
 enum token_type {
     TOK_IDENTIFIER,
     TOK_DATA_TYPE,
@@ -41,7 +44,72 @@ struct Token {
     } value;
 };
 
-// 1. Iterate everything and mark words -- check them for keaywords, otherwise
-// send as values
-// 2. somehow manage whitespaces so it is send correctly (send every whitespace
-// I guess and then also use them for ending words)
+// Scanner states to manage longer sequences
+enum scanner_state {
+    STATE_START,
+    STATE_IN_NUMBER,
+    STATE_IN_IDENTIFIER,
+    STATE_IN_INDENT,
+    STATE_IN_COMMENT,
+    STATE_IN_STRING,
+    STATE_IN_UNIT
+};
+
+// scanner methods
+
+// input = stdin
+// current_indent_level = a pointer to the previous level of indent
+struct Token next_token(FILE *input, int *current_indent_level) {
+    enum scanner_state current_state = STATE_START;
+    int whitespaces = 0;
+
+    while (true) {
+        char current = fgetc(input);
+
+        switch (current_state) {
+        case STATE_START:
+            // return when the end of file had been reached before anything else
+            // is evaluated
+            if (current == EOF) {
+                struct Token t;
+                t.type = TOK_EOF;
+                return t;
+            } else if (current == ' ') {
+                current_state = STATE_IN_INDENT;
+            } else if (isalpha(current) || current == '_') {
+                current_state = STATE_IN_IDENTIFIER;
+            } else if (isdigit(current)) {
+                current_state = STATE_IN_NUMBER;
+            } else if (current == '/') {
+                current_state = STATE_IN_COMMENT;
+            } else if (current == '(') {
+                current_state = STATE_IN_UNIT;
+            } else if (current == '"') {
+                current_state = STATE_IN_STRING;
+            } else {
+                fprintf(stderr, "Lexical error: Unexpected character.\n");
+                exit(1);
+            }
+            // TODO: redo into a nested switch ?
+            break;
+
+        default:
+            break;
+        }
+    }
+}
+
+// TODO: track the number of dedents the scanner needs to send when a block ends
+// TODO: use "ungetc(int char, FILE *stream)" to go back once the end of token
+// is reached.
+
+// 1. Iterate everything and mark words -- check them for keaywords,
+// otherwise send as values
+// 2. somehow manage whitespaces so it is send correctly (send every
+// whitespace I guess and then also use them for ending words)
+
+// "Neznámý znak, literál mimo povolený rozsah, neukončený řetězec či komentář
+// (vč. vnořeného) a chybná escape sekvence vedou na lexikální chybu 1."
+
+// 2: "chyba v programu v rámci syntaktické analýzy (chybná syntaxe, chybějící
+// prolog, nepovolená konstrukce nebo porušení struktury odsazených bloků)."

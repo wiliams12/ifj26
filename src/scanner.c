@@ -2,8 +2,10 @@
 
 // define token structure
 
+#include <ctype.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 enum token_type {
     TOK_IDENTIFIER,
@@ -55,6 +57,27 @@ enum scanner_state {
     STATE_IN_UNIT
 };
 
+// malloc helper
+
+char *store_value(char current, int capacity, int stored, char *value) {
+    value[stored] = current;
+    stored++;
+    if (stored == capacity - 1) {
+        capacity = capacity * 2;
+
+        char *temp = realloc(value, capacity * sizeof(char));
+
+        if (temp == NULL) {
+            free(value);
+            fprintf(stderr, "Internal error: Out of memory\n");
+            exit(99); // interní chyba překladače neovlivněná vstupním
+                      // programem (např. chyba alokace paměti).
+        }
+
+        value = temp; // Safe to assign now
+    };
+};
+
 // scanner methods
 
 // input = stdin
@@ -101,28 +124,20 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 exit(1);
             }
 
-            value[stored] = current;
-            stored++;
-            if (stored == capacity - 1) {
-                capacity = capacity * 2;
-
-                char *temp = realloc(value, capacity * sizeof(char));
-
-                if (temp == NULL) {
-                    free(value);
-                    fprintf(stderr, "Internal error: Out of memory\n");
-                    exit(99); // interní chyba překladače neovlivněná vstupním
-                              // programem (např. chyba alokace paměti).
-                }
-
-                value = temp; // Safe to assign now
-            }
+            store_value(current, capacity, stored, value);
 
             break;
 
         case STATE_IN_NUMBER:
             break;
         case STATE_IN_IDENTIFIER:
+            if (isdigit(current) || isalpha(current) || current == '_') {
+                ;
+            } else {
+                // end the identifier
+            }
+            // '_' cannot be an identifier!
+            // make a dictionary to store them!
             break;
         case STATE_IN_INDENT:
             break;
@@ -154,3 +169,7 @@ struct Token next_token(FILE *input, int *current_indent_level) {
 
 // 2: "chyba v programu v rámci syntaktické analýzy (chybná syntaxe, chybějící
 // prolog, nepovolená konstrukce nebo porušení struktury odsazených bloků)."
+
+int main(void) {
+    ;
+}

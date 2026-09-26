@@ -143,7 +143,7 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 return t;
             }
             // '_' cannot be an identifier!
-            // make a dictionary to store them!
+            // TODO: make a dictionary to store the KEYWORDS!
             break;
         case STATE_IN_INDENT:
             break;

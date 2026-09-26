@@ -36,14 +36,8 @@ enum operator_type {
 
 struct Token {
     enum token_type type;
-    union {
-        int int_value;
-        double double_value;
-        char *string_value;
-        enum enum_value;
-        enum keyword_type keyword_value;
-        enum operator_type operator_value;
-    } value;
+    char *value;
+    //! The free() responsibility falls upon the caller of the function
 };
 
 // Scanner states to manage longer sequences
@@ -55,6 +49,10 @@ enum scanner_state {
     STATE_IN_COMMENT,
     STATE_IN_STRING,
     STATE_IN_UNIT
+    // TODO: Add one for operators and for negative numbers (need to distinguish
+    // between a '-' and a negative number)
+
+    //! Negative don't have to have a new state, the NUMBER one can be used!
 };
 
 // malloc helper
@@ -104,6 +102,8 @@ struct Token next_token(FILE *input, int *current_indent_level) {
             if (current == EOF) {
                 struct Token t;
                 t.type = TOK_EOF;
+                t.value = NULL; // to prevent other parts of code from reading
+                                // garbage data
                 return t;
             }
             // ---------------------------
@@ -131,10 +131,16 @@ struct Token next_token(FILE *input, int *current_indent_level) {
         case STATE_IN_NUMBER:
             break;
         case STATE_IN_IDENTIFIER:
-            if (isdigit(current) || isalpha(current) || current == '_') {
-                ;
+            if (isdigit(current) || isalpha(current) ||
+                (current == '_' && value[stored - 1] != '_')) {
+                store_value(current, capacity, stored, value);
+                continue;
             } else {
                 // end the identifier
+                struct Token t;
+                t.type = TOK_IDENTIFIER;
+                t.value = value;
+                return t;
             }
             // '_' cannot be an identifier!
             // make a dictionary to store them!

@@ -64,8 +64,11 @@ struct Token next_token(FILE *input, int *current_indent_level) {
     int whitespaces = 0;
 
     // values are stored in a dynamic array
-    char *value = malloc(5); // the first 4 chars are preallocated (+ \n)
+    char *value =
+        malloc(5 * sizeof(char)); // the first 4 chars are preallocated (+ \n)
+    // TODO: Append \n before returning!
     int capacity = 4;
+    int stored = 0;
     // ---------------
 
     while (true) {
@@ -97,6 +100,24 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 fprintf(stderr, "Lexical error: Unexpected character.\n");
                 exit(1);
             }
+
+            value[stored] = current;
+            stored++;
+            if (stored == capacity - 1) {
+                capacity = capacity * 2;
+
+                char *temp = realloc(value, capacity * sizeof(char));
+
+                if (temp == NULL) {
+                    free(value);
+                    fprintf(stderr, "Internal error: Out of memory\n");
+                    exit(99); // interní chyba překladače neovlivněná vstupním
+                              // programem (např. chyba alokace paměti).
+                }
+
+                value = temp; // Safe to assign now
+            }
+
             break;
 
         case STATE_IN_NUMBER:
@@ -116,6 +137,7 @@ struct Token next_token(FILE *input, int *current_indent_level) {
             break;
         }
     }
+    // TODO: use free somewhere
 }
 
 // TODO: track the number of dedents the scanner needs to send when a block ends

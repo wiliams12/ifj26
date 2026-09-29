@@ -60,7 +60,7 @@ enum scanner_state {
 
 // malloc helper
 
-char *store_value(char current, int capacity, int stored, char *value) {
+void store_value(char current, int capacity, int stored, char *value) {
     value[stored] = current;
     stored++;
     if (stored == capacity - 1) {
@@ -78,6 +78,20 @@ char *store_value(char current, int capacity, int stored, char *value) {
         value = temp; // Safe to assign now
     };
 };
+
+struct Token return_value(char *value, int stored, enum token_type type,
+                          bool parse_value) {
+    struct Token t;
+    t.type = type;
+    if (parse_value) {
+        value[stored] = '\0';
+        t.value = value;
+    } else {
+        t.value = NULL; // to prevent other parts of code from reading
+                        // garbage data
+    }
+    return t;
+}
 
 // keywords
 
@@ -118,11 +132,7 @@ struct Token next_token(FILE *input, int *current_indent_level) {
             // return when the end of file had been reached before anything else
             // is evaluated
             if (current == EOF) {
-                struct Token t;
-                t.type = TOK_EOF;
-                t.value = NULL; // to prevent other parts of code from reading
-                                // garbage data
-                return t;
+                return_value(value, stored, TOK_EOF, false);
             }
             // ---------------------------
             else if (current == ' ') {
@@ -165,10 +175,7 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                     continue;
                 }
 
-                struct Token t;
-                t.type = TOK_LITERAL;
-                t.value = value;
-                return t;
+                return return_value(value, stored, TOK_LITERAL, true);
             }
             break;
 
@@ -184,10 +191,7 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                     continue;
                 }
 
-                struct Token t;
-                t.type = TOK_LITERAL;
-                t.value = value;
-                return t;
+                return return_value(value, stored, TOK_LITERAL, true);
             }
         case STATE_IN_EXPONENT:
             if (isdigit(current) ||
@@ -196,10 +200,7 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 store_value(current, capacity, stored, value);
                 continue;
             } else {
-                struct Token t;
-                t.type = TOK_LITERAL;
-                t.value = value;
-                return t;
+                return return_value(value, stored, TOK_LITERAL, true);
             }
 
         case STATE_IN_IDENTIFIER:
@@ -210,21 +211,14 @@ struct Token next_token(FILE *input, int *current_indent_level) {
             } else {
                 // end of the identifier
 
-                // create the return token
-                struct Token t;
-
                 // compare with keywords
                 for (int i = 0; i < 22; i++) {
                     if (strcmp(value, keywords[i]) == 0) {
-                        t.type = TOK_KEYWORD;
-                        t.value = value;
-                        return t;
+                        return return_value(value, stored, TOK_KEYWORD, true);
                     }
                 }
-                // return an identifier if no keyword is found
-                t.type = TOK_IDENTIFIER;
-                t.value = value;
-                return t;
+
+                return return_value(value, stored, TOK_IDENTIFIER, true);
             }
             // '_' cannot be an identifier!
             break;

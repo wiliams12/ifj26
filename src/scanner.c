@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 enum token_type {
     TOK_IDENTIFIER,
@@ -76,6 +77,15 @@ char *store_value(char current, int capacity, int stored, char *value) {
     };
 };
 
+// keywords
+
+const char *keywords[22] = {
+    "def", "do", "Double", "else", "if", "import", "Int", "return", "String",
+    "then", "Unit", "val", "var", "while",
+
+    // extension keywords
+    "Boolean", "case", "class", "extension", "for", "List", "match", "type"};
+
 // scanner methods
 
 // input = stdin
@@ -136,8 +146,20 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 store_value(current, capacity, stored, value);
                 continue;
             } else {
-                // end the identifier
+                // end of the identifier
+
+                // create the return token
                 struct Token t;
+
+                // compare with keywords
+                for (int i = 0; i < 22; i++) {
+                    if (strcmp(value, keywords[i]) == 0) {
+                        t.type = TOK_KEYWORD;
+                        t.value = value;
+                        return t;
+                    }
+                }
+                // return an identifier if no keyword is found
                 t.type = TOK_IDENTIFIER;
                 t.value = value;
                 return t;

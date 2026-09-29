@@ -1,5 +1,10 @@
 // Vilém Učík - xucikvi00
 
+/*
+Scanner - iterates through the user input and chops it into individual tokens
+which are later send to the parser
+*/
+
 // define token structure
 
 #include <ctype.h>
@@ -52,6 +57,7 @@ enum scanner_state {
     STATE_IN_STRING,
     STATE_IN_UNIT,
     STATE_IN_EXPONENT,
+    STATE_IN_OPERATOR,
     // TODO: Add one for operators and for negative numbers (need to distinguish
     // between a '-' and a negative number)
 
@@ -79,6 +85,8 @@ void store_value(char current, int capacity, int stored, char *value) {
     };
 };
 
+// return helper
+
 struct Token return_value(char *value, int stored, enum token_type type,
                           bool parse_value) {
     struct Token t;
@@ -91,6 +99,13 @@ struct Token return_value(char *value, int stored, enum token_type type,
                         // garbage data
     }
     return t;
+}
+
+// is oprator helper
+
+bool is_operator(char current) {
+    return false;
+    // TODO: finish
 }
 
 // keywords
@@ -119,7 +134,6 @@ struct Token next_token(FILE *input, int *current_indent_level) {
     // values are stored in a dynamic array
     char *value =
         malloc(5 * sizeof(char)); // the first 4 chars are preallocated (+ \n)
-    // TODO: Append \n before returning!
     int capacity = 4;
     int stored = 0;
     // ---------------
@@ -147,6 +161,8 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 current_state = STATE_IN_UNIT;
             } else if (current == '"') {
                 current_state = STATE_IN_STRING;
+            } else if (is_operator(current)) {
+                current_state = STATE_IN_OPERATOR;
             } else {
                 fprintf(stderr, "Lexical error: Unexpected character.\n");
                 exit(1);
@@ -156,8 +172,21 @@ struct Token next_token(FILE *input, int *current_indent_level) {
 
             break;
 
-            // TODO: handle '_' at the end!
-            // TODO: handle the exponent
+        case STATE_IN_OPERATOR:
+            if (isdigit(current) && value[stored - 1] == '-') {
+                // if the '-' continues with a digit, the finite-state machine
+                // moves to the NUMBER state
+                current_state = STATE_IN_NUMBER;
+                store_value(current, capacity, stored, value);
+                continue;
+            }
+
+            // TODO: add the rest of the operators!
+
+            break;
+
+            // TODO: handle '_' at the end of numbers! also before the exponent
+            // TODO: or the dot!!
 
         case STATE_IN_NUMBER:
             if (isdigit(current) ||
@@ -235,26 +264,13 @@ struct Token next_token(FILE *input, int *current_indent_level) {
             break;
         }
     }
-    // TODO: use free somewhere
 }
 
-// TODO: track the number of dedents the scanner needs to send when a block
-// ends
-// TODO: use "ungetc(int char, FILE *stream)" to go back once the end of
-// token is reached.
+// TODO: FIX _ in nubmers
+// - add negative numbers
+// - implement the rest of the states
 
-// 1. Iterate everything and mark words -- check them for keaywords,
-// otherwise send as values
-// 2. somehow manage whitespaces so it is send correctly (send every
-// whitespace I guess and then also use them for ending words)
-
-// "Neznámý znak, literál mimo povolený rozsah, neukončený řetězec či
-// komentář (vč. vnořeného) a chybná escape sekvence vedou na lexikální
-// chybu 1."
-
-// 2: "chyba v programu v rámci syntaktické analýzy (chybná syntaxe,
-// chybějící prolog, nepovolená konstrukce nebo porušení struktury
-// odsazených bloků)."
+// TODO: Test out with the dummy file
 
 int main(void) {
     ;

@@ -45,11 +45,13 @@ struct Token {
 enum scanner_state {
     STATE_START,
     STATE_IN_NUMBER,
+    STATE_IN_FLOAT,
     STATE_IN_IDENTIFIER,
     STATE_IN_INDENT,
     STATE_IN_COMMENT,
     STATE_IN_STRING,
-    STATE_IN_UNIT
+    STATE_IN_UNIT,
+    STATE_IN_EXPONENT,
     // TODO: Add one for operators and for negative numbers (need to distinguish
     // between a '-' and a negative number)
 
@@ -87,6 +89,12 @@ const char *keywords[22] = {
     "Boolean", "case", "class", "extension", "for", "List", "match", "type"};
 
 // scanner methods
+
+/*
+The scanner doesn't handle whitespaces. In a lot of situations, the identifiers
+or numbers might not end with a whitespace. It is much more cleaner to include
+this check in the parser.
+*/
 
 // input = stdin
 // current_indent_level = a pointer to the previous level of indent
@@ -138,11 +146,65 @@ struct Token next_token(FILE *input, int *current_indent_level) {
 
             break;
 
+            // TODO: handle '_' at the end!
+            // TODO: handle the exponent
+
         case STATE_IN_NUMBER:
-            break;
-        case STATE_IN_IDENTIFIER:
-            if (isdigit(current) || isalpha(current) ||
+            if (isdigit(current) ||
                 (current == '_' && value[stored - 1] != '_')) {
+                store_value(current, capacity, stored, value);
+                continue;
+            } else {
+                if (current == '.') {
+                    current_state = STATE_IN_FLOAT;
+                    store_value(current, capacity, stored, value);
+                    continue;
+                } else if (current == 'e' || current == 'E') {
+                    current_state = STATE_IN_EXPONENT;
+                    store_value(current, capacity, stored, value);
+                    continue;
+                }
+
+                struct Token t;
+                t.type = TOK_LITERAL;
+                t.value = value;
+                return t;
+            }
+            break;
+
+        case STATE_IN_FLOAT:
+            if (isdigit(current) ||
+                (current == '_' && value[stored - 1] != '_')) {
+                store_value(current, capacity, stored, value);
+                continue;
+            } else {
+                if (current == 'e' || current == 'E') {
+                    current_state = STATE_IN_EXPONENT;
+                    store_value(current, capacity, stored, value);
+                    continue;
+                }
+
+                struct Token t;
+                t.type = TOK_LITERAL;
+                t.value = value;
+                return t;
+            }
+        case STATE_IN_EXPONENT:
+            if (isdigit(current) ||
+                (current == '_' && (value[stored - 1] != '_') ||
+                 isdigit(value[stored - 1]))) {
+                store_value(current, capacity, stored, value);
+                continue;
+            } else {
+                struct Token t;
+                t.type = TOK_LITERAL;
+                t.value = value;
+                return t;
+            }
+
+        case STATE_IN_IDENTIFIER:
+            if (isalpha(current) || isalpha(current) || current == '_') {
+
                 store_value(current, capacity, stored, value);
                 continue;
             } else {
@@ -165,7 +227,6 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 return t;
             }
             // '_' cannot be an identifier!
-            // TODO: make a dictionary to store the KEYWORDS!
             break;
         case STATE_IN_INDENT:
             break;
@@ -183,20 +244,23 @@ struct Token next_token(FILE *input, int *current_indent_level) {
     // TODO: use free somewhere
 }
 
-// TODO: track the number of dedents the scanner needs to send when a block ends
-// TODO: use "ungetc(int char, FILE *stream)" to go back once the end of token
-// is reached.
+// TODO: track the number of dedents the scanner needs to send when a block
+// ends
+// TODO: use "ungetc(int char, FILE *stream)" to go back once the end of
+// token is reached.
 
 // 1. Iterate everything and mark words -- check them for keaywords,
 // otherwise send as values
 // 2. somehow manage whitespaces so it is send correctly (send every
 // whitespace I guess and then also use them for ending words)
 
-// "Neznámý znak, literál mimo povolený rozsah, neukončený řetězec či komentář
-// (vč. vnořeného) a chybná escape sekvence vedou na lexikální chybu 1."
+// "Neznámý znak, literál mimo povolený rozsah, neukončený řetězec či
+// komentář (vč. vnořeného) a chybná escape sekvence vedou na lexikální
+// chybu 1."
 
-// 2: "chyba v programu v rámci syntaktické analýzy (chybná syntaxe, chybějící
-// prolog, nepovolená konstrukce nebo porušení struktury odsazených bloků)."
+// 2: "chyba v programu v rámci syntaktické analýzy (chybná syntaxe,
+// chybějící prolog, nepovolená konstrukce nebo porušení struktury
+// odsazených bloků)."
 
 int main(void) {
     ;

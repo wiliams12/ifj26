@@ -3,6 +3,11 @@
 /*
 Scanner - iterates through the user input and chops it into individual tokens
 which are later send to the parser
+
+Note on implementation: The structure of token is not homogenous, the
+presentation states that it is not always used outside of theory, thus we work
+under the assumption that we may choose this implementation of the tokens as
+well
 */
 
 // define token structure
@@ -77,11 +82,10 @@ void store_value(char current, int capacity, int stored, char *value) {
         if (temp == NULL) {
             free(value);
             fprintf(stderr, "Internal error: Out of memory\n");
-            exit(99); // interní chyba překladače neovlivněná vstupním
-                      // programem (např. chyba alokace paměti).
+            exit(99);
         }
 
-        value = temp; // Safe to assign now
+        value = temp;
     };
 };
 
@@ -110,7 +114,9 @@ bool is_operator(char current) {
 
 // keywords
 
-const char *keywords[22] = {
+#define KEYWORDS_LENGTH 22
+
+const char *keywords[KEYWORDS_LENGTH] = {
     "def", "do", "Double", "else", "if", "import", "Int", "return", "String",
     "then", "Unit", "val", "var", "while",
 
@@ -118,12 +124,6 @@ const char *keywords[22] = {
     "Boolean", "case", "class", "extension", "for", "List", "match", "type"};
 
 // scanner methods
-
-/*
-The scanner doesn't handle whitespaces. In a lot of situations, the identifiers
-or numbers might not end with a whitespace. It is much more cleaner to include
-this check in the parser.
-*/
 
 // input = stdin
 // current_indent_level = a pointer to the previous level of indent
@@ -241,7 +241,7 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 // end of the identifier
 
                 // compare with keywords
-                for (int i = 0; i < 22; i++) {
+                for (int i = 0; i < KEYWORDS_LENGTH; i++) {
                     if (strcmp(value, keywords[i]) == 0) {
                         return return_value(value, stored, TOK_KEYWORD, true);
                     }
@@ -265,12 +265,13 @@ struct Token next_token(FILE *input, int *current_indent_level) {
         }
     }
 }
-
-// TODO: FIX _ in nubmers
-// - add negative numbers
-// - implement the rest of the states
+// TODO: implement the rest of the states
 
 // TODO: Test out with the dummy file
+
+// TODO: Consume all whitespaces except indents!!
+
+// TODO: Indentation stack
 
 int main(void) {
     ;

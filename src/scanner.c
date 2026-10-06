@@ -237,16 +237,15 @@ struct Token next_token(FILE *input, int *current_indent_level) {
             case '<':
                 return return_value(value, stored, TOK_LESS, false);
             case '!':
-                return return_value(value, stored, TOK_NOT, false);
+                // '!' alone is not supported
+                fprintf(stderr, "Lexical error: Unexpected character.\n");
+                exit(1);
             default:
                 // this should never execute
                 fprintf(stderr, "Internal error: unexpected state reached.\n");
                 exit(99);
             }
             break;
-
-            // TODO: handle '_' at the end of numbers! also before the exponent
-            // TODO: or the dot!!
 
         case STATE_IN_NUMBER:
             if (isdigit(current) ||
@@ -263,7 +262,12 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                     store_value(current, capacity, stored, value);
                     continue;
                 }
+                if (value[stored - 1] == '_') {
+                    fprintf(stderr, "Lexical error: Unexpected character.\n");
+                    exit(1);
+                }
 
+                ungetc(current, input);
                 return return_value(value, stored, TOK_LITERAL, true);
             }
             break;
@@ -279,22 +283,38 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                     store_value(current, capacity, stored, value);
                     continue;
                 }
+                if (value[stored - 1] == '_' || value[stored - 1] == '.') {
+                    fprintf(stderr, "Lexical error: Unexpected character.\n");
+                    exit(1);
+                }
 
+                ungetc(current, input);
                 return return_value(value, stored, TOK_LITERAL, true);
             }
         case STATE_IN_EXPONENT:
             if (isdigit(current) ||
-                (current == '_' && (value[stored - 1] != '_') ||
-                 isdigit(value[stored - 1]))) {
+                (current == '_' && isdigit(value[stored - 1]))) {
+                store_value(current, capacity, stored, value);
+                continue;
+            } else if ((current == '+' || current == '-') &&
+                       (value[stored - 1] == 'e' || value[stored - 1] == 'E')) {
                 store_value(current, capacity, stored, value);
                 continue;
             } else {
+                if (!isdigit(value[stored - 1])) {
+                    fprintf(stderr, "Lexical error: Unexpected character.\n");
+                    exit(1);
+                }
+                ungetc(current, input);
                 return return_value(value, stored, TOK_LITERAL, true);
             }
+            break;
+
+            // TODO : handle '_' at the end of numbers !also before the exponent
+            // TODO: or the dot!!
 
         case STATE_IN_IDENTIFIER:
             if (isalpha(current) || isalpha(current) || current == '_') {
-
                 store_value(current, capacity, stored, value);
                 continue;
             } else {

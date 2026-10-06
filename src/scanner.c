@@ -54,6 +54,7 @@ enum token_type {
     TOK_KW_LIST,
     TOK_KW_MATCH,
     TOK_KW_TYPE,
+    TOK_KW_UNDERSCORE,
     TOK_PLUS,
     TOK_MINUS,
     TOK_MUL,
@@ -83,7 +84,6 @@ enum scanner_state {
     STATE_IN_INDENT,
     STATE_IN_COMMENT,
     STATE_IN_STRING,
-    STATE_IN_UNIT,
     STATE_IN_EXPONENT,
     STATE_IN_OPERATOR,
 };
@@ -179,7 +179,7 @@ struct Token next_token(FILE *input, int *current_indent_level) {
             // return when the end of file had been reached before anything else
             // is evaluated
             if (current == EOF) {
-                return_value(value, stored, TOK_EOF, false);
+                return return_value(value, stored, TOK_EOF, false);
             }
             // ---------------------------
             else if (current == ' ') {
@@ -191,7 +191,9 @@ struct Token next_token(FILE *input, int *current_indent_level) {
             } else if (current == '/') {
                 current_state = STATE_IN_COMMENT;
             } else if (current == '(') {
-                current_state = STATE_IN_UNIT;
+                return return_value(NULL, stored, TOK_L_PARENTHESIS, false);
+            } else if (current == ')') {
+                return return_value(NULL, stored, TOK_R_PARENTHESIS, false);
             } else if (current == '"') {
                 current_state = STATE_IN_STRING;
             } else if (is_operator(current)) {
@@ -314,9 +316,6 @@ struct Token next_token(FILE *input, int *current_indent_level) {
             }
             break;
 
-            // TODO : handle '_' at the end of numbers !also before the exponent
-            // TODO: or the dot!!
-
         case STATE_IN_IDENTIFIER:
             if (isalpha(current) || isalpha(current) || current == '_') {
                 store_value(current, capacity, stored, value);
@@ -328,10 +327,18 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 for (int i = 0; i < KEYWORDS_LENGTH; i++) {
                     if (strcmp(value, keywords[i]) == 0) {
                         return return_value(NULL, stored, keyword_types[i],
-                                            true);
+                                            false);
                     }
                 }
 
+                if (value[stored - 1] == '_' && stored == 1) {
+                    // it is returned by the scanner, the parser will decide
+                    // whether to use it (whether the extension is implemented
+                    // is not dependent on the scanner)
+                    return return_value(NULL, stored, TOK_KW_UNDERSCORE, false);
+                }
+
+                ungetc(current, input);
                 return return_value(value, stored, TOK_IDENTIFIER, true);
             }
             // '_' cannot be an identifier!
@@ -341,8 +348,6 @@ struct Token next_token(FILE *input, int *current_indent_level) {
         case STATE_IN_COMMENT:
             break;
         case STATE_IN_STRING:
-            break;
-        case STATE_IN_UNIT:
             break;
 
         default:
@@ -359,6 +364,8 @@ struct Token next_token(FILE *input, int *current_indent_level) {
 // TODO: Indentation stack
 
 // TODO: Free value if not needed
+
+// TODO: Semicolon for optional types
 
 int main(void) {
     ;

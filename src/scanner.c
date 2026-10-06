@@ -130,8 +130,12 @@ struct Token return_value(char *value, int stored, enum token_type type,
 const char operators[OPERATOR_COUNT] = {'+', '-', '*', '/', '=', '>', '<', '!'};
 
 bool is_operator(char current) {
+    for (int i = 0; i < OPERATOR_COUNT; i++) {
+        if (current == operators[i]) {
+            return true;
+        }
+    }
     return false;
-    // TODO: finish
 }
 
 // keywords

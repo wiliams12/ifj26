@@ -32,17 +32,40 @@ enum token_type {
     TOK_COMMA,
     TOK_ASSIGNMENT,
     TOK_EOF,
-};
-
-enum keyword_type { KW_DEF, KW_IF, KW_THEN, KW_ELSE, KW_WHILE, KW_RETURN };
-
-enum operator_type {
-    OP_PLUS,
-    OP_MINUS,
-    OP_MULTIPLY,
-    OP_DIVIDE,
-    OP_EQUAL,
-    OP_LESS_THAN
+    TOK_KW_DEF,
+    TOK_KW_DO,
+    TOK_KW_DOUBLE,
+    TOK_KW_ELSE,
+    TOK_KW_IF,
+    TOK_KW_IMPORT,
+    TOK_KW_INT,
+    TOK_KW_RETURN,
+    TOK_KW_STRING,
+    TOK_KW_THEN,
+    TOK_KW_UNIT,
+    TOK_KW_VAL,
+    TOK_KW_VAR,
+    TOK_KW_WHILE,
+    TOK_KW_BOOLEAN,
+    TOK_KW_CASE,
+    TOK_KW_CLASS,
+    TOK_KW_EXTENSION,
+    TOK_KW_FOR,
+    TOK_KW_LIST,
+    TOK_KW_MATCH,
+    TOK_KW_TYPE,
+    TOK_PLUS,
+    TOK_MINUS,
+    TOK_MUL,
+    TOK_DIV,
+    TOK_ASSIGN,
+    TOK_GREATER,
+    TOK_LESS,
+    TOK_NOT,
+    TOK_EQ_EQ,
+    TOK_LESS_EQ,
+    TOK_GREATER_EQ,
+    TOK_NOT_EQ
 };
 
 struct Token {
@@ -63,10 +86,6 @@ enum scanner_state {
     STATE_IN_UNIT,
     STATE_IN_EXPONENT,
     STATE_IN_OPERATOR,
-    // TODO: Add one for operators and for negative numbers (need to distinguish
-    // between a '-' and a negative number)
-
-    //! Negative don't have to have a new state, the NUMBER one can be used!
 };
 
 // malloc helper
@@ -106,6 +125,9 @@ struct Token return_value(char *value, int stored, enum token_type type,
 }
 
 // is oprator helper
+#define OPERATOR_COUNT 8
+
+const char operators[OPERATOR_COUNT] = {'+', '-', '*', '/', '=', '>', '<', '!'};
 
 bool is_operator(char current) {
     return false;
@@ -117,11 +139,18 @@ bool is_operator(char current) {
 #define KEYWORDS_LENGTH 22
 
 const char *keywords[KEYWORDS_LENGTH] = {
-    "def", "do", "Double", "else", "if", "import", "Int", "return", "String",
-    "then", "Unit", "val", "var", "while",
+    "def", "do",     "Double",  "else", "if",    "import",
+    "Int", "return", "String",  "then", "Unit",  "val",
+    "var", "while",  "Boolean", "case", "class", "extension",
+    "for", "List",   "match",   "type"};
 
-    // extension keywords
-    "Boolean", "case", "class", "extension", "for", "List", "match", "type"};
+const enum token_type keyword_types[KEYWORDS_LENGTH] = {
+    TOK_KW_DEF,    TOK_KW_DO,        TOK_KW_DOUBLE,  TOK_KW_ELSE,
+    TOK_KW_IF,     TOK_KW_IMPORT,    TOK_KW_INT,     TOK_KW_RETURN,
+    TOK_KW_STRING, TOK_KW_THEN,      TOK_KW_UNIT,    TOK_KW_VAL,
+    TOK_KW_VAR,    TOK_KW_WHILE,     TOK_KW_BOOLEAN, TOK_KW_CASE,
+    TOK_KW_CLASS,  TOK_KW_EXTENSION, TOK_KW_FOR,     TOK_KW_LIST,
+    TOK_KW_MATCH,  TOK_KW_TYPE};
 
 // scanner methods
 
@@ -173,16 +202,47 @@ struct Token next_token(FILE *input, int *current_indent_level) {
             break;
 
         case STATE_IN_OPERATOR:
-            if (isdigit(current) && value[stored - 1] == '-') {
-                // if the '-' continues with a digit, the finite-state machine
-                // moves to the NUMBER state
-                current_state = STATE_IN_NUMBER;
-                store_value(current, capacity, stored, value);
-                continue;
+            if (current == '=') {
+                // the operators of the length larger than 1 always end with '='
+                switch (value[stored - 1]) {
+                case '=':
+                    return return_value(value, stored, TOK_EQ_EQ, false);
+                case '<':
+                    return return_value(value, stored, TOK_LESS_EQ, false);
+                case '>':
+                    return return_value(value, stored, TOK_GREATER_EQ, false);
+                case '!':
+                    return return_value(value, stored, TOK_NOT_EQ, false);
+                default:
+                    break; // Fall through to single-char check if it doesn't
+                           // match
+                }
             }
 
-            // TODO: add the rest of the operators!
+            ungetc(current, input);
 
+            switch (value[stored - 1]) {
+            case '+':
+                return return_value(value, stored, TOK_PLUS, false);
+            case '-':
+                return return_value(value, stored, TOK_MINUS, false);
+            case '*':
+                return return_value(value, stored, TOK_MUL, false);
+            case '/':
+                return return_value(value, stored, TOK_DIV, false);
+            case '=':
+                return return_value(value, stored, TOK_ASSIGN, false);
+            case '>':
+                return return_value(value, stored, TOK_GREATER, false);
+            case '<':
+                return return_value(value, stored, TOK_LESS, false);
+            case '!':
+                return return_value(value, stored, TOK_NOT, false);
+            default:
+                // this should never execute
+                fprintf(stderr, "Internal error: unexpected state reached.\n");
+                exit(99);
+            }
             break;
 
             // TODO: handle '_' at the end of numbers! also before the exponent
@@ -243,7 +303,8 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 // compare with keywords
                 for (int i = 0; i < KEYWORDS_LENGTH; i++) {
                     if (strcmp(value, keywords[i]) == 0) {
-                        return return_value(value, stored, TOK_KEYWORD, true);
+                        return return_value(NULL, stored, keyword_types[i],
+                                            true);
                     }
                 }
 
@@ -272,6 +333,8 @@ struct Token next_token(FILE *input, int *current_indent_level) {
 // TODO: Consume all whitespaces except indents!!
 
 // TODO: Indentation stack
+
+// TODO: Free value if not needed
 
 int main(void) {
     ;

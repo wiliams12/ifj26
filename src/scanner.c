@@ -81,11 +81,11 @@ enum scanner_state {
     STATE_IN_NUMBER,
     STATE_IN_FLOAT,
     STATE_IN_IDENTIFIER,
-    STATE_IN_INDENT,
     STATE_IN_COMMENT,
     STATE_IN_STRING,
     STATE_IN_EXPONENT,
     STATE_IN_OPERATOR,
+    STATE_IN_WHITESPACE,
 };
 
 // malloc helper
@@ -162,6 +162,9 @@ const enum token_type keyword_types[KEYWORDS_LENGTH] = {
 // current_indent_level = a pointer to the previous level of indent
 struct Token next_token(FILE *input, int *current_indent_level) {
     enum scanner_state current_state = STATE_START;
+    // static keyword used to save the whitespaces accross subsequent calls
+    static int indentation = 0;
+
     int whitespaces = 0;
 
     // values are stored in a dynamic array
@@ -182,9 +185,7 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 return return_value(value, stored, TOK_EOF, false);
             }
             // ---------------------------
-            else if (current == ' ') {
-                current_state = STATE_IN_INDENT;
-            } else if (isalpha(current) || current == '_') {
+            else if (isalpha(current) || current == '_') {
                 current_state = STATE_IN_IDENTIFIER;
             } else if (isdigit(current)) {
                 current_state = STATE_IN_NUMBER;
@@ -198,6 +199,14 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 current_state = STATE_IN_STRING;
             } else if (is_operator(current)) {
                 current_state = STATE_IN_OPERATOR;
+            } else if (current == ".") {
+                // the specification states that .2 is a valid float - the '.'
+                // is not used elsewhere so the jump straight to float is valid
+                current_state = STATE_IN_FLOAT;
+            } else if (current == '\n') {
+                current_state = STATE_IN_WHITESPACE;
+            } else if (current == ' ') {
+                continue;
             } else {
                 fprintf(stderr, "Lexical error: Unexpected character.\n");
                 exit(1);
@@ -341,10 +350,13 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 ungetc(current, input);
                 return return_value(value, stored, TOK_IDENTIFIER, true);
             }
-            // '_' cannot be an identifier!
             break;
-        case STATE_IN_INDENT:
+        case STATE_IN_WHITESPACE:
             break;
+            /*
+            Indent stack - push when greater, pop when smaller (for each pop,
+            one DEDENT). If value not on the stack, throw an error
+            */
         case STATE_IN_COMMENT:
             break;
         case STATE_IN_STRING:
@@ -366,6 +378,8 @@ struct Token next_token(FILE *input, int *current_indent_level) {
 // TODO: Free value if not needed
 
 // TODO: Semicolon for optional types
+
+// TODO: handle , in lists etc. (probably just a token)
 
 int main(void) {
     ;

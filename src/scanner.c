@@ -18,6 +18,8 @@ well
 #include <stdlib.h>
 #include <string.h>
 
+#include "stack.h"
+
 enum token_type {
     TOK_IDENTIFIER,
     TOK_DATA_TYPE,
@@ -158,12 +160,17 @@ const enum token_type keyword_types[KEYWORDS_LENGTH] = {
 
 // scanner methods
 
+static IntStack indent_stack;
+
+void scanner_init() {
+    stack_init(&indent_stack, 10);
+    stack_push(&indent_stack, 0);
+}
+
 // input = stdin
 // current_indent_level = a pointer to the previous level of indent
 struct Token next_token(FILE *input, int *current_indent_level) {
     enum scanner_state current_state = STATE_START;
-    // static keyword used to save the whitespaces accross subsequent calls
-    static int indentation = 0;
 
     int whitespaces = 0;
 
@@ -380,7 +387,3 @@ struct Token next_token(FILE *input, int *current_indent_level) {
 // TODO: Semicolon for optional types
 
 // TODO: handle , in lists etc. (probably just a token)
-
-int main(void) {
-    ;
-}

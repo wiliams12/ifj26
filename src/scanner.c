@@ -27,11 +27,12 @@ enum token_type {
     TOK_LITERAL,
     TOK_L_PARENTHESIS,
     TOK_R_PARENTHESIS,
+    TOK_COLON,
+    TOK_COMMA,
     TOK_INDENT,
     TOK_DEDENT,
     TOK_OPERATOR,
     TOK_TERMINATOR,
-    TOK_COMMA,
     TOK_ASSIGNMENT,
     TOK_EOF,
     TOK_KW_DEF,
@@ -120,6 +121,7 @@ struct Token return_value(char *value, int stored, enum token_type type,
         value[stored] = '\0';
         t.value = value;
     } else {
+        free(t.value);
         t.value = NULL; // to prevent other parts of code from reading
                         // garbage data
     }
@@ -167,12 +169,18 @@ void scanner_init() {
     stack_push(&indent_stack, 0);
 }
 
+void scanner_free() {
+    // TODO: free the stack etc.
+}
+
 // input = stdin
 // current_indent_level = a pointer to the previous level of indent
 struct Token next_token(FILE *input, int *current_indent_level) {
     enum scanner_state current_state = STATE_START;
 
-    int whitespaces = 0;
+    // needs to be static so DEDENT works
+    static int whitespaces = 0;
+    static bool dedent_processed = true;
 
     // values are stored in a dynamic array
     char *value =
@@ -184,6 +192,10 @@ struct Token next_token(FILE *input, int *current_indent_level) {
     while (true) {
         char current = fgetc(input);
 
+        if (!dedent_processed) {
+            current_state = STATE_IN_WHITESPACE;
+        }
+
         switch (current_state) {
         case STATE_START:
             // return when the end of file had been reached before anything else
@@ -192,12 +204,21 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 return return_value(value, stored, TOK_EOF, false);
             }
             // ---------------------------
+            // special characters that are never part of another token (except
+            // strings)
+            else if (current == ':') {
+                return return_value(NULL, stored, TOK_COLON, false);
+            } else if (current == ',') {
+                return return_value(NULL, stored, TOK_COMMA, false);
+            }
+            // ---------------------------
             else if (isalpha(current) || current == '_') {
                 current_state = STATE_IN_IDENTIFIER;
             } else if (isdigit(current)) {
                 current_state = STATE_IN_NUMBER;
             } else if (current == '/') {
-                current_state = STATE_IN_COMMENT;
+                current_state = STATE_IN_COMMENT; // !!! This will wrestle with
+                                                  // the operators
             } else if (current == '(') {
                 return return_value(NULL, stored, TOK_L_PARENTHESIS, false);
             } else if (current == ')') {
@@ -206,12 +227,13 @@ struct Token next_token(FILE *input, int *current_indent_level) {
                 current_state = STATE_IN_STRING;
             } else if (is_operator(current)) {
                 current_state = STATE_IN_OPERATOR;
-            } else if (current == ".") {
+            } else if (current == '.') {
                 // the specification states that .2 is a valid float - the '.'
                 // is not used elsewhere so the jump straight to float is valid
                 current_state = STATE_IN_FLOAT;
             } else if (current == '\n') {
                 current_state = STATE_IN_WHITESPACE;
+                whitespaces = 1; // set the counter for whitespaces to one
             } else if (current == ' ') {
                 continue;
             } else {
@@ -359,11 +381,52 @@ struct Token next_token(FILE *input, int *current_indent_level) {
             }
             break;
         case STATE_IN_WHITESPACE:
-            break;
+
             /*
             Indent stack - push when greater, pop when smaller (for each pop,
             one DEDENT). If value not on the stack, throw an error
+
+            reached only when the previous character had been '\n'
             */
+
+            if (current == ' ') {
+                whitespaces++;
+                continue;
+            } else {
+                if (whitespaces == indent_stack.sum) {
+                    current_state = STATE_START;
+                    dedent_processed = true;
+                    ungetc(current, input);
+                    continue;
+                } else if (whitespaces > indent_stack.sum) {
+                    stack_push(&indent_stack, whitespaces - indent_stack.sum);
+                    ungetc(current, input);
+                    return return_value(NULL, stored, TOK_INDENT, false);
+                } else { // whitespaces < indent_stack.sum
+                    int diff = indent_stack.sum - whitespaces;
+                    /*
+                        we calculate the difference between the indent on the
+                        stack and the current indent then we check the top value
+                        on the stack whether it is not smaller than the diff
+                        (throw an error otherwise) we pop the value and repeat,
+                        dedent_processed guarantees that no dedent is omited
+                    */
+                    int stack_top;
+                    stack_top_value(&indent_stack, &stack_top);
+
+                    if (stack_top <= diff) {
+                        int _;
+                        stack_pop(&indent_stack, &_);
+                        dedent_processed = false;
+                        ungetc(current, input);
+                        return return_value(NULL, stored, TOK_DEDENT, false);
+                    } else {
+                        fprintf(stderr, "Lexical error: Invalid indexing.\n");
+                        exit(1);
+                    }
+                }
+            }
+            break;
         case STATE_IN_COMMENT:
             break;
         case STATE_IN_STRING:
@@ -378,12 +441,8 @@ struct Token next_token(FILE *input, int *current_indent_level) {
 
 // TODO: Test out with the dummy file
 
-// TODO: Consume all whitespaces except indents!!
-
 // TODO: Indentation stack
 
-// TODO: Free value if not needed
+// TODO: Fix the COMMENT / OPERATOR
 
-// TODO: Semicolon for optional types
-
-// TODO: handle , in lists etc. (probably just a token)
+// TODO: Free the stack at the end of program

@@ -10,15 +10,16 @@ Simple stack datatype declaration.
 #include <stdbool.h>
 
 typedef struct {
-    int *levels;
+    int *data;
     int top_index;
     int capacity;
+    int sum; // scanner specific, bypasses the need to count the sum repeatably
 } IntStack;
 
 bool stack_init(IntStack *s, int initial_capacity);
-bool stack_push(IntStack *s, int level);
-bool stack_pop(IntStack *s, int *out_level);
-bool stack_includes(const IntStack *s, int target_level);
+bool stack_push(IntStack *s, int data);
+bool stack_pop(IntStack *s, int *out_lvalue);
+bool stack_top_value(const IntStack *s, int *out_value);
 void stack_free(IntStack *s);
 
 #endif

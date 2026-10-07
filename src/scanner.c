@@ -170,7 +170,7 @@ void scanner_init() {
 }
 
 void scanner_free() {
-    // TODO: free the stack etc.
+    stack_free(&indent_stack);
 }
 
 // input = stdin
@@ -428,8 +428,10 @@ struct Token next_token(FILE *input, int *current_indent_level) {
             }
             break;
         case STATE_IN_COMMENT:
+            // line & block
             break;
         case STATE_IN_STRING:
+            // multiline & regular
             break;
 
         default:
@@ -441,8 +443,4 @@ struct Token next_token(FILE *input, int *current_indent_level) {
 
 // TODO: Test out with the dummy file
 
-// TODO: Indentation stack
-
 // TODO: Fix the COMMENT / OPERATOR
-
-// TODO: Free the stack at the end of program

@@ -1,0 +1,4 @@
+# Vilém Učík - xucikvi00
+
+#!/bin/sh
+gcc *.c -o ifj_compiler -Wall -Wextra -std=c11

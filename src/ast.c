@@ -1,1 +1,34 @@
-#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "ast.h"
+
+//this function assigns value to singular node
+ASTNode *ast_create(enum token_type type, const char *value){
+    ASTNode *node = malloc(sizeof(ASTNode));
+
+    if(!node){
+        return NULL;
+    }
+
+    node->type = type;
+
+
+    if(value != NULL){
+        node->value = malloc(sizeof(char)*strlen(value) + 1);
+        if(!node->value){
+            free(node);
+            return NULL;
+        }
+        strcpy(node->value, value);
+    }else{
+        node->value = NULL;
+    }
+
+
+    node->left = NULL;
+    node->right = NULL;
+
+    return node;
+}
+
+

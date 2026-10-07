@@ -174,8 +174,7 @@ void scanner_free() {
 }
 
 // input = stdin
-// current_indent_level = a pointer to the previous level of indent
-struct Token next_token(FILE *input, int *current_indent_level) {
+struct Token next_token(FILE *input) {
     enum scanner_state current_state = STATE_START;
 
     // needs to be static so DEDENT works
@@ -444,3 +443,5 @@ struct Token next_token(FILE *input, int *current_indent_level) {
 // TODO: Test out with the dummy file
 
 // TODO: Fix the COMMENT / OPERATOR
+
+// TODO: Add scanner.h

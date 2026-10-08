@@ -32,3 +32,12 @@ ASTNode *ast_create(enum token_type type, const char *value){
 }
 
 
+ASTNode *ast_create_binary(enum token_type type, ASTNode *left, ASTNode *right){
+    ASTNode *node = ast_create(type, NULL);
+    if(!node){
+        return NULL;
+    }
+    node->left = left;
+    node->right = right;
+    return node;
+}

@@ -127,6 +127,7 @@ struct Token next_token(FILE *input) {
     static int whitespaces = 0;
     static int comment_level = 0;
     static bool dedent_processed = true;
+    static bool newline_in_block_comment = false;
 
     // values are stored in a dynamic array
     char *value =
@@ -384,6 +385,11 @@ struct Token next_token(FILE *input) {
             }
             break;
         case STATE_IN_COMMENT:
+            if (current == EOF) {
+                fprintf(stderr, "Lexical error: Multiline comment has not been "
+                                "enclosed.\n");
+                exit(1);
+            }
             if (current == '\n') {
                 return return_value(value, stored, TOK_NEWLINE, false);
             } else {
@@ -395,17 +401,22 @@ struct Token next_token(FILE *input) {
                                 "enclosed.\n");
                 exit(1);
             }
+            // ! the /* */ not handled properly
             if (current == '*' && value[stored - 1] == '/') {
                 comment_level++;
             } else if (current == '/' && value[stored - 1] == '*') {
                 comment_level--;
                 if (comment_level == 0) {
+                    if (newline_in_block_comment > 0) {
+                        return return_value(value, stored, TOK_NEWLINE, false);
+                    }
                     current_state = STATE_START;
                 }
             }
             continue;
 
         case STATE_IN_STRING:
+            // ! Escape sequences not handled
             //  regular
             if (current == EOF) {
                 fprintf(stderr,
@@ -424,6 +435,7 @@ struct Token next_token(FILE *input) {
                     current_state = STATE_IN_STRING_TRANSITION;
                     continue;
                 } else {
+                    ungetc(current, input);
                     return return_value(value, stored, TOK_LITERAL, true);
                 }
             }
@@ -448,6 +460,8 @@ struct Token next_token(FILE *input) {
                        value[stored - 2] == '"') {
                 return return_value(value, stored, TOK_LITERAL, true);
             }
+
+            store_value(current, capacity, stored, value);
             continue;
         default:
             fprintf(stderr, "Internal error: Invalid state reached.\n");
@@ -456,8 +470,8 @@ struct Token next_token(FILE *input) {
     }
 }
 
+// ? Convert multiline string to one kind of uniform string
+
 // TODO: Fix the comments and strings, not according to the spec
 
 // TODO: Test out with the dummy file
-
-// TODO: Add scanner.h

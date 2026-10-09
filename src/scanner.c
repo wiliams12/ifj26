@@ -84,11 +84,12 @@ enum scanner_state {
     STATE_IN_NUMBER,
     STATE_IN_FLOAT,
     STATE_IN_IDENTIFIER,
-    STATE_IN_COMMENT,
     STATE_IN_STRING,
     STATE_IN_EXPONENT,
     STATE_IN_OPERATOR,
     STATE_IN_WHITESPACE,
+    STATE_IN_COMMENT,
+    STATE_IN_COMMENT_MULTILINE,
 };
 
 // malloc helper
@@ -215,9 +216,6 @@ struct Token next_token(FILE *input) {
                 current_state = STATE_IN_IDENTIFIER;
             } else if (isdigit(current)) {
                 current_state = STATE_IN_NUMBER;
-            } else if (current == '/') {
-                current_state = STATE_IN_COMMENT; // !!! This will wrestle with
-                                                  // the operators
             } else if (current == '(') {
                 return return_value(NULL, stored, TOK_L_PARENTHESIS, false);
             } else if (current == ')') {
@@ -259,6 +257,16 @@ struct Token next_token(FILE *input) {
                 default:
                     break; // Fall through to single-char check if it doesn't
                            // match
+                }
+            }
+
+            if (value[stored - 1] == '/') {
+                if (current == '/') {
+                    current_state = STATE_IN_COMMENT;
+                    continue;
+                } else if (current == "*") {
+                    current_state = STATE_IN_COMMENT_MULTILINE;
+                    continue;
                 }
             }
 

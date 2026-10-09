@@ -34,6 +34,7 @@ enum scanner_state {
     STATE_IN_WHITESPACE,
     STATE_IN_COMMENT,
     STATE_IN_COMMENT_MULTILINE,
+    STATE_IN_STRING_TRANSITION,
 };
 
 // malloc helper
@@ -406,22 +407,56 @@ struct Token next_token(FILE *input) {
 
         case STATE_IN_STRING:
             //  regular
-            break;
-        case STATE_IN_STRING_MULTILINE:
             if (current == EOF) {
-                fprintf(
-                    stderr,
-                    "Lexical error: Multiline string has not been enclosed.\n");
+                fprintf(stderr,
+                        "Lexical error: String has not been enclosed.\n");
+                exit(1);
+            } else if (current == '\n') {
+                fprintf(stderr, "Lexical error: Newline character not "
+                                "supported in a string.\n");
                 exit(1);
             }
-            break;
 
+            if (current == '"') {
+                // if nothing is stored, it is either a multiline string or an
+                // empty string
+                if (stored == 0) {
+                    current_state = STATE_IN_STRING_TRANSITION;
+                    continue;
+                } else {
+                    return return_value(value, stored, TOK_LITERAL, true);
+                }
+            }
+
+            store_value(current, capacity, stored, value);
+            continue;
+        case STATE_IN_STRING_TRANSITION:
+            if (current == '"') {
+                current_state = STATE_IN_STRING_MULTILINE;
+                continue;
+            } else {
+                return return_value(
+                    value, stored, TOK_LITERAL,
+                    true); // ! Test whether it work with an empty string
+            }
+        case STATE_IN_STRING_MULTILINE:
+            if (current == EOF) {
+                fprintf(stderr, "Lexical error: Multiline string has not "
+                                "been enclosed.\n");
+                exit(1);
+            } else if (current == '"' && value[stored - 1] == '"' &&
+                       value[stored - 2] == '"') {
+                return return_value(value, stored, TOK_LITERAL, true);
+            }
+            continue;
         default:
-            break;
+            fprintf(stderr, "Internal error: Invalid state reached.\n");
+            exit(99);
         }
     }
 }
-// TODO: implement the rest of the states
+
+// TODO: Fix the comments and strings, not according to the spec
 
 // TODO: Test out with the dummy file
 

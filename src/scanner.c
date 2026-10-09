@@ -18,65 +18,8 @@ well
 #include <stdlib.h>
 #include <string.h>
 
+#include "scanner.h"
 #include "stack.h"
-
-enum token_type {
-    TOK_IDENTIFIER,
-    TOK_DATA_TYPE,
-    TOK_KEYWORD,
-    TOK_LITERAL,
-    TOK_L_PARENTHESIS,
-    TOK_R_PARENTHESIS,
-    TOK_COLON,
-    TOK_COMMA,
-    TOK_INDENT,
-    TOK_DEDENT,
-    TOK_OPERATOR,
-    TOK_TERMINATOR,
-    TOK_ASSIGNMENT,
-    TOK_EOF,
-    TOK_KW_DEF,
-    TOK_KW_DO,
-    TOK_KW_DOUBLE,
-    TOK_KW_ELSE,
-    TOK_KW_IF,
-    TOK_KW_IMPORT,
-    TOK_KW_INT,
-    TOK_KW_RETURN,
-    TOK_KW_STRING,
-    TOK_KW_THEN,
-    TOK_KW_UNIT,
-    TOK_KW_VAL,
-    TOK_KW_VAR,
-    TOK_KW_WHILE,
-    TOK_KW_BOOLEAN,
-    TOK_KW_CASE,
-    TOK_KW_CLASS,
-    TOK_KW_EXTENSION,
-    TOK_KW_FOR,
-    TOK_KW_LIST,
-    TOK_KW_MATCH,
-    TOK_KW_TYPE,
-    TOK_KW_UNDERSCORE,
-    TOK_PLUS,
-    TOK_MINUS,
-    TOK_MUL,
-    TOK_DIV,
-    TOK_ASSIGN,
-    TOK_GREATER,
-    TOK_LESS,
-    TOK_NOT,
-    TOK_EQ_EQ,
-    TOK_LESS_EQ,
-    TOK_GREATER_EQ,
-    TOK_NOT_EQ
-};
-
-struct Token {
-    enum token_type type;
-    char *value;
-    //! The free() responsibility falls upon the caller of the function
-};
 
 // Scanner states to manage longer sequences
 enum scanner_state {
@@ -85,6 +28,7 @@ enum scanner_state {
     STATE_IN_FLOAT,
     STATE_IN_IDENTIFIER,
     STATE_IN_STRING,
+    STATE_IN_STRING_MULTILINE,
     STATE_IN_EXPONENT,
     STATE_IN_OPERATOR,
     STATE_IN_WHITESPACE,
@@ -437,7 +381,13 @@ struct Token next_token(FILE *input) {
         case STATE_IN_COMMENT:
             // line & block
             break;
+        case STATE_IN_COMMENT_MULTILINE:
+            // line & block
+            break;
         case STATE_IN_STRING:
+            // multiline & regular
+            break;
+        case STATE_IN_STRING_MULTILINE:
             // multiline & regular
             break;
 
@@ -449,7 +399,5 @@ struct Token next_token(FILE *input) {
 // TODO: implement the rest of the states
 
 // TODO: Test out with the dummy file
-
-// TODO: Fix the COMMENT / OPERATOR
 
 // TODO: Add scanner.h

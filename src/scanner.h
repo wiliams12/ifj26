@@ -7,6 +7,7 @@
 #include <stdio.h>
 
 enum token_type {
+    TOK_NEWLINE,
     TOK_IDENTIFIER,
     TOK_DATA_TYPE,
     TOK_KEYWORD,

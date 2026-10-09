@@ -124,6 +124,7 @@ struct Token next_token(FILE *input) {
 
     // needs to be static so DEDENT works
     static int whitespaces = 0;
+    static int comment_level = 0;
     static bool dedent_processed = true;
 
     // values are stored in a dynamic array
@@ -146,6 +147,8 @@ struct Token next_token(FILE *input) {
             // is evaluated
             if (current == EOF) {
                 return return_value(value, stored, TOK_EOF, false);
+            } else if (current == '\n') {
+                return return_value(value, stored, TOK_NEWLINE, false);
             }
             // ---------------------------
             // special characters that are never part of another token (except
@@ -210,6 +213,7 @@ struct Token next_token(FILE *input) {
                     continue;
                 } else if (current == "*") {
                     current_state = STATE_IN_COMMENT_MULTILINE;
+                    comment_level++;
                     continue;
                 }
             }
@@ -379,16 +383,37 @@ struct Token next_token(FILE *input) {
             }
             break;
         case STATE_IN_COMMENT:
-            // line & block
-            break;
+            if (current == '\n') {
+                return return_value(value, stored, TOK_NEWLINE, false);
+            } else {
+                continue;
+            }
         case STATE_IN_COMMENT_MULTILINE:
-            // line & block
-            break;
+            if (current == EOF) {
+                fprintf(stderr, "Lexical error: Multiline comment has not been "
+                                "enclosed.\n");
+                exit(1);
+            }
+            if (current == '*' && value[stored - 1] == '/') {
+                comment_level++;
+            } else if (current == '/' && value[stored - 1] == '*') {
+                comment_level--;
+                if (comment_level == 0) {
+                    current_state = STATE_START;
+                }
+            }
+            continue;
+
         case STATE_IN_STRING:
-            // multiline & regular
+            //  regular
             break;
         case STATE_IN_STRING_MULTILINE:
-            // multiline & regular
+            if (current == EOF) {
+                fprintf(
+                    stderr,
+                    "Lexical error: Multiline string has not been enclosed.\n");
+                exit(1);
+            }
             break;
 
         default:

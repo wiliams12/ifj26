@@ -31,7 +31,7 @@ ASTNode *ast_create(enum token_type type, const char *value){
     return node;
 }
 
-
+//add proper branching to node
 ASTNode *ast_create_binary(enum token_type type, ASTNode *left, ASTNode *right){
     ASTNode *node = ast_create(type, NULL);
     if(!node){
@@ -40,4 +40,15 @@ ASTNode *ast_create_binary(enum token_type type, ASTNode *left, ASTNode *right){
     node->left = left;
     node->right = right;
     return node;
+}
+
+//free function for the whole tree
+void ast_free(ASTNode *node){
+    if(node == NULL) return;
+    
+    ast_free(node->left);        
+    ast_free(node->right);        
+
+    free(node->value);
+    free(node);
 }

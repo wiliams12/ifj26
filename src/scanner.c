@@ -214,7 +214,7 @@ struct Token next_token(FILE *input) {
                 if (current == '/') {
                     current_state = STATE_IN_COMMENT;
                     continue;
-                } else if (current == "*") {
+                } else if (current == '*') {
                     current_state = STATE_IN_COMMENT_MULTILINE;
                     comment_level++;
                     continue;

@@ -598,6 +598,4 @@ struct Token next_token(FILE *input) {
     }
 }
 
-// TODO: Test out with the dummy file
-
-// ! Fix the STATE_IN_WHITESPACE that might have a bug
+// TODO: Do further tests

@@ -35,27 +35,27 @@ enum scanner_state {
     STATE_IN_COMMENT,
     STATE_IN_COMMENT_MULTILINE,
     STATE_IN_STRING_TRANSITION,
+    STATE_IN_STRING_ESCAPE,
+    STATE_IN_COMMENT_OPEN,
+    STATE_IN_COMMENT_CLOSE
 };
 
 // malloc helper
 
-void store_value(char current, int capacity, int stored, char *value) {
-    value[stored] = current;
-    stored++;
-    if (stored == capacity - 1) {
-        capacity = capacity * 2;
-
-        char *temp = realloc(value, capacity * sizeof(char));
-
+void store_value(char current, int *capacity, int *stored, char **value) {
+    (*value)[*stored] = current;
+    (*stored)++;
+    if (*stored == *capacity - 1) {
+        *capacity = *capacity * 2;
+        char *temp = realloc(*value, *capacity * sizeof(char));
         if (temp == NULL) {
-            free(value);
+            free(*value);
             fprintf(stderr, "Internal error: Out of memory\n");
             exit(99);
         }
-
-        value = temp;
-    };
-};
+        *value = temp;
+    }
+}
 
 // return helper
 
@@ -187,7 +187,7 @@ struct Token next_token(FILE *input) {
                 exit(1);
             }
 
-            store_value(current, capacity, stored, value);
+            store_value(current, &capacity, &stored, &value);
 
             break;
 
@@ -251,16 +251,16 @@ struct Token next_token(FILE *input) {
         case STATE_IN_NUMBER:
             if (isdigit(current) ||
                 (current == '_' && value[stored - 1] != '_')) {
-                store_value(current, capacity, stored, value);
+                store_value(current, &capacity, &stored, &value);
                 continue;
             } else {
                 if (current == '.') {
                     current_state = STATE_IN_FLOAT;
-                    store_value(current, capacity, stored, value);
+                    store_value(current, &capacity, &stored, &value);
                     continue;
                 } else if (current == 'e' || current == 'E') {
                     current_state = STATE_IN_EXPONENT;
-                    store_value(current, capacity, stored, value);
+                    store_value(current, &capacity, &stored, &value);
                     continue;
                 }
                 if (value[stored - 1] == '_') {
@@ -276,12 +276,12 @@ struct Token next_token(FILE *input) {
         case STATE_IN_FLOAT:
             if (isdigit(current) ||
                 (current == '_' && value[stored - 1] != '_')) {
-                store_value(current, capacity, stored, value);
+                store_value(current, &capacity, &stored, &value);
                 continue;
             } else {
                 if (current == 'e' || current == 'E') {
                     current_state = STATE_IN_EXPONENT;
-                    store_value(current, capacity, stored, value);
+                    store_value(current, &capacity, &stored, &value);
                     continue;
                 }
                 if (value[stored - 1] == '_' || value[stored - 1] == '.') {
@@ -295,11 +295,11 @@ struct Token next_token(FILE *input) {
         case STATE_IN_EXPONENT:
             if (isdigit(current) ||
                 (current == '_' && isdigit(value[stored - 1]))) {
-                store_value(current, capacity, stored, value);
+                store_value(current, &capacity, &stored, &value);
                 continue;
             } else if ((current == '+' || current == '-') &&
                        (value[stored - 1] == 'e' || value[stored - 1] == 'E')) {
-                store_value(current, capacity, stored, value);
+                store_value(current, &capacity, &stored, &value);
                 continue;
             } else {
                 if (!isdigit(value[stored - 1])) {
@@ -313,7 +313,7 @@ struct Token next_token(FILE *input) {
 
         case STATE_IN_IDENTIFIER:
             if (isalpha(current) || isalpha(current) || current == '_') {
-                store_value(current, capacity, stored, value);
+                store_value(current, &capacity, &stored, &value);
                 continue;
             } else {
                 // end of the identifier
@@ -401,22 +401,45 @@ struct Token next_token(FILE *input) {
                                 "enclosed.\n");
                 exit(1);
             }
-            // ! the /* */ not handled properly
-            if (current == '*' && value[stored - 1] == '/') {
+            if (current == '\n') {
+                newline_in_block_comment++;
+            } else if (current == '/') {
+                current_state = STATE_IN_COMMENT_OPEN;
+            } else if (current == '*') {
+                current_state = STATE_IN_COMMENT_CLOSE;
+            }
+
+            continue;
+        case STATE_IN_COMMENT_OPEN:
+            if (current == '*') {
                 comment_level++;
-            } else if (current == '/' && value[stored - 1] == '*') {
+                current_state = STATE_IN_COMMENT_MULTILINE;
+                continue;
+            } else {
+                current_state = STATE_IN_COMMENT_MULTILINE;
+                store_value('/', &capacity, &stored, &value);
+                store_value(current, &capacity, &stored, &value);
+            }
+            continue;
+        case STATE_IN_COMMENT_CLOSE:
+            if (current == '/') {
                 comment_level--;
                 if (comment_level == 0) {
                     if (newline_in_block_comment > 0) {
                         return return_value(value, stored, TOK_NEWLINE, false);
                     }
                     current_state = STATE_START;
+                } else {
+                    current_state = STATE_IN_COMMENT_MULTILINE;
                 }
+            } else {
+                current_state = STATE_IN_COMMENT_MULTILINE;
+                store_value('*', &capacity, &stored, &value);
+                store_value(current, &capacity, &stored, &value);
             }
             continue;
 
         case STATE_IN_STRING:
-            // ! Escape sequences not handled
             //  regular
             if (current == EOF) {
                 fprintf(stderr,
@@ -426,21 +449,46 @@ struct Token next_token(FILE *input) {
                 fprintf(stderr, "Lexical error: Newline character not "
                                 "supported in a string.\n");
                 exit(1);
-            }
-
-            if (current == '"') {
-                // if nothing is stored, it is either a multiline string or an
-                // empty string
+            } else if (current == '\\') {
+                current_state = STATE_IN_STRING_ESCAPE;
+                continue;
+            } else if (current == '"') {
+                // if nothing is stored, it is either a multiline string or
+                // an empty string
                 if (stored == 0) {
                     current_state = STATE_IN_STRING_TRANSITION;
                     continue;
                 } else {
-                    ungetc(current, input);
                     return return_value(value, stored, TOK_LITERAL, true);
                 }
             }
 
-            store_value(current, capacity, stored, value);
+            store_value(current, &capacity, &stored, &value);
+            continue;
+
+        case STATE_IN_STRING_ESCAPE:
+            switch (current) {
+            case '\\':
+                store_value('\\', &capacity, &stored, &value);
+                break;
+            case '"':
+                store_value('\"', &capacity, &stored, &value);
+                break;
+            case 'n':
+                store_value('\n', &capacity, &stored, &value);
+                break;
+            case 'r':
+                store_value('\r', &capacity, &stored, &value);
+                break;
+            case 't':
+                store_value('\t', &capacity, &stored, &value);
+                break;
+            default:
+                fprintf(stderr,
+                        "Lexical error: Escape sequence not supported.\n");
+                exit(1);
+            }
+            current_state = STATE_IN_STRING;
             continue;
         case STATE_IN_STRING_TRANSITION:
             if (current == '"') {
@@ -461,7 +509,7 @@ struct Token next_token(FILE *input) {
                 return return_value(value, stored, TOK_LITERAL, true);
             }
 
-            store_value(current, capacity, stored, value);
+            store_value(current, &capacity, &stored, &value);
             continue;
         default:
             fprintf(stderr, "Internal error: Invalid state reached.\n");
@@ -469,9 +517,5 @@ struct Token next_token(FILE *input) {
         }
     }
 }
-
-// ? Convert multiline string to one kind of uniform string
-
-// TODO: Fix the comments and strings, not according to the spec
 
 // TODO: Test out with the dummy file

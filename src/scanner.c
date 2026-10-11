@@ -37,7 +37,9 @@ enum scanner_state {
     STATE_IN_STRING_TRANSITION,
     STATE_IN_STRING_ESCAPE,
     STATE_IN_COMMENT_OPEN,
-    STATE_IN_COMMENT_CLOSE
+    STATE_IN_COMMENT_CLOSE,
+    STATE_IN_MULTILINE_STRING_END,
+    STATE_IN_MULTILINE_STRING_END_TERMINATE
 };
 
 // malloc helper
@@ -67,7 +69,7 @@ struct Token return_value(char *value, int stored, enum token_type type,
         value[stored] = '\0';
         t.value = value;
     } else {
-        free(t.value);
+        free(value);
         t.value = NULL; // to prevent other parts of code from reading
                         // garbage data
     }
@@ -150,15 +152,17 @@ struct Token next_token(FILE *input) {
             if (current == EOF) {
                 return return_value(value, stored, TOK_EOF, false);
             } else if (current == '\n') {
+                dedent_processed = false;
+                whitespaces = 1; // set the counter for whitespaces to one
                 return return_value(value, stored, TOK_NEWLINE, false);
             }
             // ---------------------------
             // special characters that are never part of another token (except
             // strings)
             else if (current == ':') {
-                return return_value(NULL, stored, TOK_COLON, false);
+                return return_value(value, stored, TOK_COLON, false);
             } else if (current == ',') {
-                return return_value(NULL, stored, TOK_COMMA, false);
+                return return_value(value, stored, TOK_COMMA, false);
             }
             // ---------------------------
             else if (isalpha(current) || current == '_') {
@@ -166,9 +170,9 @@ struct Token next_token(FILE *input) {
             } else if (isdigit(current)) {
                 current_state = STATE_IN_NUMBER;
             } else if (current == '(') {
-                return return_value(NULL, stored, TOK_L_PARENTHESIS, false);
+                return return_value(value, stored, TOK_L_PARENTHESIS, false);
             } else if (current == ')') {
-                return return_value(NULL, stored, TOK_R_PARENTHESIS, false);
+                return return_value(value, stored, TOK_R_PARENTHESIS, false);
             } else if (current == '"') {
                 current_state = STATE_IN_STRING;
             } else if (is_operator(current)) {
@@ -177,9 +181,6 @@ struct Token next_token(FILE *input) {
                 // the specification states that .2 is a valid float - the '.'
                 // is not used elsewhere so the jump straight to float is valid
                 current_state = STATE_IN_FLOAT;
-            } else if (current == '\n') {
-                current_state = STATE_IN_WHITESPACE;
-                whitespaces = 1; // set the counter for whitespaces to one
             } else if (current == ' ') {
                 continue;
             } else {
@@ -321,7 +322,7 @@ struct Token next_token(FILE *input) {
                 // compare with keywords
                 for (int i = 0; i < KEYWORDS_LENGTH; i++) {
                     if (strcmp(value, keywords[i]) == 0) {
-                        return return_value(NULL, stored, keyword_types[i],
+                        return return_value(value, stored, keyword_types[i],
                                             false);
                     }
                 }
@@ -330,7 +331,8 @@ struct Token next_token(FILE *input) {
                     // it is returned by the scanner, the parser will decide
                     // whether to use it (whether the extension is implemented
                     // is not dependent on the scanner)
-                    return return_value(NULL, stored, TOK_KW_UNDERSCORE, false);
+                    return return_value(value, stored, TOK_KW_UNDERSCORE,
+                                        false);
                 }
 
                 ungetc(current, input);
@@ -358,7 +360,7 @@ struct Token next_token(FILE *input) {
                 } else if (whitespaces > indent_stack.sum) {
                     stack_push(&indent_stack, whitespaces - indent_stack.sum);
                     ungetc(current, input);
-                    return return_value(NULL, stored, TOK_INDENT, false);
+                    return return_value(value, stored, TOK_INDENT, false);
                 } else { // whitespaces < indent_stack.sum
                     int diff = indent_stack.sum - whitespaces;
                     /*
@@ -376,7 +378,7 @@ struct Token next_token(FILE *input) {
                         stack_pop(&indent_stack, &_);
                         dedent_processed = false;
                         ungetc(current, input);
-                        return return_value(NULL, stored, TOK_DEDENT, false);
+                        return return_value(value, stored, TOK_DEDENT, false);
                     } else {
                         fprintf(stderr, "Lexical error: Invalid indexing.\n");
                         exit(1);
@@ -386,9 +388,7 @@ struct Token next_token(FILE *input) {
             break;
         case STATE_IN_COMMENT:
             if (current == EOF) {
-                fprintf(stderr, "Lexical error: Multiline comment has not been "
-                                "enclosed.\n");
-                exit(1);
+                return return_value(value, stored, TOK_EOF, false);
             }
             if (current == '\n') {
                 return return_value(value, stored, TOK_NEWLINE, false);
@@ -417,8 +417,6 @@ struct Token next_token(FILE *input) {
                 continue;
             } else {
                 current_state = STATE_IN_COMMENT_MULTILINE;
-                store_value('/', &capacity, &stored, &value);
-                store_value(current, &capacity, &stored, &value);
             }
             continue;
         case STATE_IN_COMMENT_CLOSE:
@@ -426,6 +424,7 @@ struct Token next_token(FILE *input) {
                 comment_level--;
                 if (comment_level == 0) {
                     if (newline_in_block_comment > 0) {
+                        newline_in_block_comment = 0;
                         return return_value(value, stored, TOK_NEWLINE, false);
                     }
                     current_state = STATE_START;
@@ -434,8 +433,6 @@ struct Token next_token(FILE *input) {
                 }
             } else {
                 current_state = STATE_IN_COMMENT_MULTILINE;
-                store_value('*', &capacity, &stored, &value);
-                store_value(current, &capacity, &stored, &value);
             }
             continue;
 
@@ -495,22 +492,42 @@ struct Token next_token(FILE *input) {
                 current_state = STATE_IN_STRING_MULTILINE;
                 continue;
             } else {
-                return return_value(
-                    value, stored, TOK_LITERAL,
-                    true); // ! Test whether it work with an empty string
+                ungetc(current, input);
+                return return_value(value, stored, TOK_LITERAL, true);
             }
         case STATE_IN_STRING_MULTILINE:
             if (current == EOF) {
                 fprintf(stderr, "Lexical error: Multiline string has not "
                                 "been enclosed.\n");
                 exit(1);
-            } else if (current == '"' && value[stored - 1] == '"' &&
-                       value[stored - 2] == '"') {
-                return return_value(value, stored, TOK_LITERAL, true);
+            } else if (current == '"') {
+                current_state = STATE_IN_MULTILINE_STRING_END;
+                continue;
             }
 
             store_value(current, &capacity, &stored, &value);
             continue;
+        case STATE_IN_MULTILINE_STRING_END:
+            if (current == '"') {
+                current_state = STATE_IN_MULTILINE_STRING_END_TERMINATE;
+            } else {
+                store_value('"', &capacity, &stored, &value);
+                store_value(current, &capacity, &stored, &value);
+                current_state = STATE_IN_STRING_MULTILINE;
+            }
+            continue;
+        case STATE_IN_MULTILINE_STRING_END_TERMINATE:
+            if (current == '"') {
+                current_state = STATE_START;
+                return return_value(value, stored, TOK_LITERAL, true);
+            } else {
+                store_value('"', &capacity, &stored, &value);
+                store_value('"', &capacity, &stored, &value);
+                store_value(current, &capacity, &stored, &value);
+                current_state = STATE_IN_STRING_MULTILINE;
+            }
+            continue;
+
         default:
             fprintf(stderr, "Internal error: Invalid state reached.\n");
             exit(99);

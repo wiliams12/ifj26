@@ -500,7 +500,6 @@ struct Token next_token(FILE *input) {
             continue;
 
         case STATE_IN_STRING:
-            // !!! ERROR HERE, THE FIRST " is stored
             //  regular
             if (current == EOF) {
                 fprintf(stderr,

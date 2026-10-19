@@ -9,6 +9,8 @@
 
 enum return_type { integer };
 
+
+/*Node of the BST */
 typedef struct node {
 	struct node *left_tree;
 	struct node *right_tree;
@@ -17,7 +19,7 @@ typedef struct node {
 	char id[];
 } node_t;
 
-
+/*Data structure for function indetifier*/
 typedef struct data_function {
 	int num_of_param;
 	enum return_type;
@@ -25,6 +27,18 @@ typedef struct data_function {
 	char param[];
 } data_function_t;
 
+/*Data structure for variable identifier*/
+typedef struct data_var {
+	bool modifiable;
+	//TODO
+	
+	
+} data_var_t;
 
+
+
+
+
+//TODO other functions
 
 #endif

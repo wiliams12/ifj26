@@ -21,6 +21,29 @@ int get_balance(node_t *n) {
 	return (get_height(n->left) - get_height(n->right));
 }
 
+node_t* rotate_left(node_t *x) {
+	node_t *y = x->right;
+	node_t *st = y->left;
+
+	y->left = x;
+	x->right = st;
+
+	y->height = max(get_height(y->left), get_height(y->right)) + 1;
+	x->height = max(get_height(x->left), get_height(x->right)) + 1;
+	return y;
+}
+
+node_t* rotate_right(node_t *x) {
+	node_t *y = x->left;
+	node_t *st = y->right;
+
+	y->right = x;
+	x->left = st;
+
+	y->height = max(get_height(y->left), get_height(y->right)) + 1;
+	x->height = max(get_height(x->left), get_height(x->right)) + 1;
+	return y;
+}
 
 node_t* create_node(char *key, data_type type, void *data) {
 	node_t *node = malloc(sizeof(node_t));
@@ -54,13 +77,32 @@ node_t* bst_insert(node_t *tree, char *key, data_type t, void *data) {
 	}
 	
 	tree->height = max(get_height(tree->left), get_height(tree->right))+1;
+
 	if(get_balance(tree)>1) {
-		if(get_balance(tree->left)< -1) {
-			//TODO
+		if(strcmp(key, tree->left->key) > 0) {
+			tree->left = rotate_left(tree->left);
 		}
-		//TODO
+		return rotate_right(tree);
+	}
+
+	if(get_balance(tree)< -1) {
+		if(strcmp(key, tree->right->key)<0) {
+			tree->right = rotate_right(tree->right);
+		}
+		return rotate_left(tree);
 	}
 
 
 	return tree;
+}
+
+void bst_destroy(node_t *tree) {
+	if(tree == NULL) {
+		return;
+	}
+	bst_destroy(tree->left);
+	bst_destroy(tree->right);
+	free(tree->key);
+	//TODO destroy data
+	free(tree);
 }

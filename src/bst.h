@@ -16,10 +16,9 @@ typedef struct node {
 	struct node *right;
 } node_t;
 
-void bst_init(node_t **tree);
-void bst_insert(node_t *tree, char *key, void *data);
-void bst_search(node_t *tree, char *key);
-
+node_t* bst_insert(node_t *tree, char *key, data_type t, void *data);
+node_t* bst_search(node_t *tree, char *key);
+void bst_destroy(node_t *tree);
 
 
 

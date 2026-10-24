@@ -1,3 +1,9 @@
+/* Definitions of BST functions
+ * Author: Samuel Dinga (xdingas00)
+ */
+
+
+
 #include <stdlib.h>
 #include <string.h>
 #include "bst.h"
@@ -45,7 +51,7 @@ node_t* rotate_right(node_t *x) {
 	return y;
 }
 
-node_t* create_node(char *key, data_type type, void *data) {
+node_t* create_node(char *key, symbol_type type, void *data) {
 	node_t *node = malloc(sizeof(node_t));
 	if(node==NULL) {
 		//malloc fail
@@ -60,7 +66,7 @@ node_t* create_node(char *key, data_type type, void *data) {
 	return node;
 }
 
-node_t* bst_insert(node_t *tree, char *key, data_type t, void *data) {
+node_t* bst_insert(node_t *tree, char *key, symbol_type t, void *data) {
 	if(tree==NULL) {
 		return create_node(key, t, data);
 	}

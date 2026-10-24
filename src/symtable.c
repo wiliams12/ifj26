@@ -2,8 +2,76 @@
 /* Author: Samuel Dinga		   */
 
 #include "symtable.h"
+#include "bst.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+
+
+
+data_func_t* create_function(var_type return_type) {
+	data_func_t *new = malloc(sizeof(data_func_t));
+	if(new == NULL) {
+		exit(1); //ALLOCATION ERROR
+	}
+	new->return_type = return_type;
+	new->param_num = 0;
+	new->params = NULL;
+	new->is_defined = false;
+	return new;
+}
+
+param_t* create_param(char *name, var_type type) {
+	param_t *new = malloc(sizeof(param_t));
+	if(new == NULL) {
+		exit(1); //ALLOCATION ERROR
+	}
+	new->name = strdup(name);
+	new->type = type;
+	new->next = NULL;
+	return new;
+}
+
+void add_param(data_func_t* f, char *name, var_type type) {
+	if(f->params == NULL) {
+		f->params = create_param(name, type);
+		f->param_num++;
+		return;
+	}
+	param_t *tmp = f->params;
+	while(tmp->next != NULL) {
+		tmp = tmp->next;
+	}
+	tmp->next = create_param(name, type);
+	f->param_num++;
+}
+
+data_var_t* create_variable(var_type type, int scope, bool is_modifiable, bool is_init) {
+	data_var_t* new = malloc(sizeof(data_var_t));
+	if(new == NULL) {
+		exit(1); //ALLOCATION ERROR
+	}
+	new->type = type;
+	new->scope = scope;
+	new->is_modifiable = is_modifiable;
+	new->is_init = is_init;
+	return new;
+}
+
+
+symtab_t insert_func(symtab_t symtab, char *name, data_func_t *data) {
+	symtab_t tab = bst_insert(symtab, name, FUNCTION, (void*)data);
+	return tab;
+}
+
+symtab_t insert_var(symtab_t symtab, char *name, data_var_t *data) {
+	symtab_t tab = bst_insert(symtab, name, VARIABLE, (void*)data);
+	return tab;
+}
+
+
+node_t* symtab_search(symtab_t symtab, char *key) {
+	return bst_search(symtab, key);
+}
 
 

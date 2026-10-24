@@ -96,6 +96,21 @@ node_t* bst_insert(node_t *tree, char *key, data_type t, void *data) {
 	return tree;
 }
 
+
+node_t* bst_search(node_t *tree, char *key) {
+	if(tree == NULL) {
+		return NULL;
+	}
+	if(strcmp(key, tree->key) < 0) {
+		return bst_search(tree->left, key);
+	}
+	if(strcmp(key, tree->key) > 0) {
+		return bst_search(tree->right, key);
+	}
+	return tree;
+}
+
+
 void bst_destroy(node_t *tree) {
 	if(tree == NULL) {
 		return;

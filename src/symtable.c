@@ -141,5 +141,26 @@ symtab_t scope_stack_top(scope_stack_t *stack) {
 	return NULL;
 }
 
+void scope_stack_destroy(scope_stack_t *stack) {
+	while(!scope_stack_is_empty(stack)) {
+		scope_stack_pop(stack);
+	}
+}
+
+node_t* scope_stack_search(scope_stack_t *stack, char *key) {
+	if(scope_stack_is_empty(stack) || key == NULL) {
+		return NULL;
+	}
+	scope_stack_item_t *item = stack->top;
+	node_t *node = NULL;
+	while(item != NULL) {
+		node = symtab_search(item->table, key);
+		if(node != NULL) {
+			break;
+		}
+		item = item->next;
+	}
+	return node;
+}
 
 

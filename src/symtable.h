@@ -65,5 +65,7 @@ void scope_stack_push(scope_stack_t *stack, symtab_t tab);
 void scope_stack_pop(scope_stack_t *stack);
 symtab_t scope_stack_top(scope_stack_t *stack);
 bool scope_stack_is_empty(scope_stack_t *stack);
+void scope_stack_destroy(scope_stack_t *stack);
+node_t* scope_stack_search(scope_stack_t *stack, char *key);
 
 #endif

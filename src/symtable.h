@@ -48,7 +48,7 @@ typedef struct scope_stack_item {
 
 
 typedef struct scope_stack {
-	scope_stack_item_t top;
+	scope_stack_item_t *top;
 } scope_stack_t;
 
 
@@ -60,6 +60,10 @@ symtab_t insert_var(symtab_t symtab, char *name, data_var_t *data);
 //TODO contemplate the return value of a search function
 void destroy_symt(symtab_t t);
 node_t* symtab_search(symtab_t symtab, char *key);
-
+void scope_stack_init(scope_stack_t *stack);
+void scope_stack_push(scope_stack_t *stack, symtab_t tab);
+void scope_stack_pop(scope_stack_t *stack);
+symtab_t scope_stack_top(scope_stack_t *stack);
+bool scope_stack_is_empty(scope_stack_t *stack);
 
 #endif

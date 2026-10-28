@@ -105,3 +105,41 @@ void destroy_internals(node_t *node) {
 void destroy_symt(symtab_t t) {
 	bst_destroy(t);
 }
+
+void scope_stack_init(scope_stack_t *stack) {
+	stack->top = NULL;
+}
+
+void scope_stack_push(scope_stack_t *stack, symtab_t tab) {
+	scope_stack_item_t *new = malloc(sizeof(scope_stack_item_t));
+	if(new == NULL) {
+		exit(99);
+	}
+	new->next = stack->top;
+	new->table = tab;
+	stack->top = new;
+}
+
+bool scope_stack_is_empty(scope_stack_t *stack) {
+	if(stack->top == NULL) return true;
+	return false;
+}
+
+void scope_stack_pop(scope_stack_t *stack) {
+	if(!scope_stack_is_empty(stack)) {
+		scope_stack_item_t *temp = stack->top;
+		stack->top = stack->top->next;
+		destroy_symt(temp->table);
+		free(temp);
+	}
+}
+
+symtab_t scope_stack_top(scope_stack_t *stack) {
+	if(!scope_stack_is_empty(stack)) {
+		return stack->top->table;
+	}
+	return NULL;
+}
+
+
+

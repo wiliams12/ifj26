@@ -74,4 +74,34 @@ node_t* symtab_search(symtab_t symtab, char *key) {
 	return bst_search(symtab, key);
 }
 
+void delete_params(param_t *p) {
+	if(p == NULL) {
+		return;
+	}
+	if(p->name != NULL) {
+		free(p->name);
+	}
+	delete_params(p->next);
+	free(p);
+}
 
+void destroy_internals(node_t *node) {
+	if(node == NULL) {
+		return;
+	}
+	if(node->data == NULL) {
+		return;
+	}
+	if(node->type == FUNCTION) {
+		data_func_t *data = (data_func_t *)(node->data);
+		delete_params(data->params);
+		free(data);
+	}
+	if(node->type == VARIABLE) {
+		free(node->data);
+	}
+}
+
+void destroy_symt(symtab_t t) {
+	bst_destroy(t);
+}

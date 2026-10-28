@@ -34,8 +34,8 @@ node_t* rotate_left(node_t *x) {
 	y->left = x;
 	x->right = st;
 
-	y->height = max(get_height(y->left), get_height(y->right)) + 1;
 	x->height = max(get_height(x->left), get_height(x->right)) + 1;
+	y->height = max(get_height(y->left), get_height(y->right)) + 1;
 	return y;
 }
 
@@ -46,8 +46,8 @@ node_t* rotate_right(node_t *x) {
 	y->right = x;
 	x->left = st;
 
-	y->height = max(get_height(y->left), get_height(y->right)) + 1;
 	x->height = max(get_height(x->left), get_height(x->right)) + 1;
+	y->height = max(get_height(y->left), get_height(y->right)) + 1;
 	return y;
 }
 
@@ -66,6 +66,8 @@ node_t* create_node(char *key, symbol_type type, void *data) {
 	return node;
 }
 
+void destroy_internals(node_t *node);
+
 node_t* bst_insert(node_t *tree, char *key, symbol_type t, void *data) {
 	if(tree==NULL) {
 		return create_node(key, t, data);
@@ -78,6 +80,7 @@ node_t* bst_insert(node_t *tree, char *key, symbol_type t, void *data) {
 		tree->right = bst_insert(tree->right, key, t, data);
 	}
 	else {
+		destroy_internals(tree);
 		tree->data = data;
 		tree->type = t;
 	}
@@ -124,6 +127,7 @@ void bst_destroy(node_t *tree) {
 	bst_destroy(tree->left);
 	bst_destroy(tree->right);
 	free(tree->key);
+	destroy_internals(tree);
 	//TODO destroy data
 	free(tree);
 }

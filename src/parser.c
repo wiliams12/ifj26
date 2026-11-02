@@ -57,15 +57,16 @@ void parser_advance(Parser *parser)
     parser->lookahead_token.value = NULL;
     parser->has_lookahead = false;
 
-    // Loading new token
-    parser->lookahead_token = next_token(parser->input);
-    parser->has_lookahead = true;
-
     if (parser->current_token.type == TOK_EOF) {
     parser->has_lookahead = false;
     parser->lookahead_token.value = NULL;
     return;
-}
+    }
+
+    // Loading new token
+    parser->lookahead_token = next_token(parser->input);
+    parser->has_lookahead = true;
+
 }
 
 
@@ -88,5 +89,28 @@ void parser_free(Parser *parser)
     parser->has_current = false;
     parser->has_lookahead = false;
     parser->input = NULL;
+}
+
+//comparing current token type with expected token type
+bool parser_check(const Parser *parser, enum token_type type){
+    if (parser == NULL || !parser->has_current)
+        return false;
+
+    return parser->current_token.type == type;
+}
+
+//consuming the token if true and then advancing
+bool parser_match(Parser *parser, enum token_type type){
+    if(!parser_check(parser, type)) return false;
+
+    parser_advance(parser);
+    return true;
+}
+
+//if match fails, create an error code
+void parser_expect(Parser *parser, enum token_type type)
+{
+    if (!parser_match(parser, type))
+        error_exit("Unexpected token", ERR_SYNTAX, 0);
 }
 

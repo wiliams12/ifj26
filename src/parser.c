@@ -60,6 +60,12 @@ void parser_advance(Parser *parser)
     // Loading new token
     parser->lookahead_token = next_token(parser->input);
     parser->has_lookahead = true;
+
+    if (parser->current_token.type == TOK_EOF) {
+    parser->has_lookahead = false;
+    parser->lookahead_token.value = NULL;
+    return;
+}
 }
 
 
@@ -83,3 +89,4 @@ void parser_free(Parser *parser)
     parser->has_lookahead = false;
     parser->input = NULL;
 }
+

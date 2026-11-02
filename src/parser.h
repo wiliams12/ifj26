@@ -1,3 +1,4 @@
+//Marco Suga - xsugama00
 #ifndef PARSER_H
 #define PARSER_H
 
@@ -13,5 +14,11 @@ typedef struct {
     bool has_current;
     bool has_lookahead;
 } Parser;
+
+//defining functions:
+void parser_init(Parser *parser, FILE *input);
+const struct Token *parser_peek(const Parser *parser);
+void parser_advance(Parser *parser);
+void parser_free(Parser *parser);
 
 #endif

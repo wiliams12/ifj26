@@ -128,8 +128,7 @@ static ErrorCode parse_import(Parser *parser)
     if (!parser_check(parser, TOK_IDENTIFIER))
         return ERR_SYNTAX;
 
-    if (parser->current_token.value == NULL ||
-        strcmp(parser->current_token.value, "ifj26") != 0)
+    if (parser->current_token.value == NULL || strcmp(parser->current_token.value, "ifj26") != 0)
         return ERR_SYNTAX;
 
     err = parser_advance(parser);
@@ -150,3 +149,53 @@ static ErrorCode parse_import(Parser *parser)
 
     return ERR_NONE;
 }
+
+//Parsing the entire IFJ26 program 
+ErrorCode parse_program(Parser *parser, ASTNode **root)
+{
+    ErrorCode err;
+    int function_count = 0;
+
+    if (parser == NULL || root == NULL)
+        return ERR_INTERNAL;
+
+    //initialize AST root
+    *root = NULL;
+
+    //parse mandatory import 
+    err = parse_import(parser);
+    if (err != ERR_NONE)
+        return err;
+
+    //skip empty lines 
+    while (parser_check(parser, TOK_NEWLINE)) {
+        err = parser_advance(parser);
+        if (err != ERR_NONE)
+            return err;
+    }
+
+    //Parse function definitions 
+    while (!parser_check(parser, TOK_EOF)) {
+
+        if (!parser_check(parser, TOK_KW_DEF) && !parser_check(parser, TOK_ANNOTATION)) {
+            return ERR_SYNTAX;
+        }
+
+        //parse one function 
+        // TODO: call parse_function()
+
+        function_count++;
+
+        //skip empty lines between functions 
+        while (parser_check(parser, TOK_NEWLINE)) {
+            err = parser_advance(parser);
+            if (err != ERR_NONE)
+                return err;
+        }
+    }
+    if (function_count == 0)
+        return ERR_SYNTAX;
+
+    return ERR_NONE;
+}
+

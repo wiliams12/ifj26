@@ -10,6 +10,7 @@ static ErrorCode parse_function(Parser *parser, ASTNode **node, bool *is_main);
 static const char *get_type_name(enum token_type type);
 static ErrorCode parse_type(Parser *parser, ASTNode **node);
 static ErrorCode parse_parameter(Parser *parser, ASTNode **node);
+static ErrorCode parse_parameter_list(Parser *parser, ASTNode **node);
 
 
 
@@ -233,14 +234,12 @@ ErrorCode parse_program(Parser *parser, ASTNode **root)
 
 
 // Parsing one function definition 
-static ErrorCode parse_function(
-    Parser *parser,
-    ASTNode **node,
-    bool *is_main
-)
+static ErrorCode parse_function(Parser *parser, ASTNode **node, bool *is_main)
 {
     ErrorCode err;
-    char *function_name = NULL;
+    ASTNode *function = NULL;
+    ASTNode *parameter_list = NULL;
+    ASTNode *return_type = NULL;
 
     if (parser == NULL || node == NULL || is_main == NULL)
         return ERR_INTERNAL;
@@ -248,64 +247,103 @@ static ErrorCode parse_function(
     *node = NULL;
     *is_main = false;
 
-    // Check for @main annotation 
+    // Check for @main annotation
     if (parser_check(parser, TOK_ANNOTATION)) {
-
         err = parser_advance(parser);
         if (err != ERR_NONE)
             return err;
 
-        //Check identifier main 
         if (!parser_check(parser, TOK_IDENTIFIER))
             return ERR_SYNTAX;
 
-        if (parser->current_token.value == NULL ||
-            strcmp(parser->current_token.value, "main") != 0)
-            return ERR_SYNTAX;
+        if (parser->current_token.value == NULL)
+            return ERR_INTERNAL;
+
+        *is_main = true;
 
         err = parser_advance(parser);
         if (err != ERR_NONE)
             return err;
 
-        //Check def keyword 
-        if (!parser_check(parser, TOK_KW_DEF))
-            return ERR_SYNTAX;
-
-        *is_main = true;
-
-    } else if (!parser_check(parser, TOK_KW_DEF)) {
-        return ERR_SYNTAX;
+        // Allow newline between annotation and function definition
+        if (parser_check(parser, TOK_NEWLINE)) {
+            err = parser_advance(parser);
+            if (err != ERR_NONE)
+                return err;
+        }
     }
 
-    //* Consume def keyword *
-    err = parser_advance(parser);
+    // Expect 'def'
+    err = parser_expect(parser, TOK_KW_DEF);
     if (err != ERR_NONE)
         return err;
 
-    //* Check function name *
+    // Check function name
     if (!parser_check(parser, TOK_IDENTIFIER))
         return ERR_SYNTAX;
 
-    //* Copy function name *
     if (parser->current_token.value == NULL)
         return ERR_INTERNAL;
 
-    function_name = strdup(parser->current_token.value);
-    if (function_name == NULL)
+    // Create function node before advancing.
+    // ast_create() copies the function name.
+    function = ast_create(AST_FUNCTION, parser->current_token.value);
+    if (function == NULL)
         return ERR_INTERNAL;
 
-    //* Consume function name *
+    // Consume function name
     err = parser_advance(parser);
-    if (err != ERR_NONE) {
-        free(function_name);
-        return err;
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    // Parse parameter list (parentheses are optional)
+    err = parse_parameter_list(parser, &parameter_list);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    err = ast_add_child(function, parameter_list);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    parameter_list = NULL;
+
+    // Parse optional return type
+    if (parser_check(parser, TOK_COLON)) {
+        err = parser_advance(parser);
+        if (err != ERR_NONE)
+            goto cleanup;
+
+        err = parse_type(parser, &return_type);
+        if (err != ERR_NONE)
+            goto cleanup;
+    } else {
+        // NULL value means that the return type is inferred.
+        return_type = ast_create(AST_TYPE, NULL);
+        if (return_type == NULL) {
+            err = ERR_INTERNAL;
+            goto cleanup;
+        }
     }
 
-    //* TODO: Parse function parameters and return type *
+    err = ast_add_child(function, return_type);
+    if (err != ERR_NONE)
+        goto cleanup;
 
-    free(function_name);
+    return_type = NULL;
 
+    // Expect '=' before function body
+    err = parser_expect(parser, TOK_ASSIGN);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    *node = function;
     return ERR_NONE;
+
+cleanup:
+    ast_free(function);
+    ast_free(parameter_list);
+    ast_free(return_type);
+    return err;
 }
 
 //naming tokens so we dont have to access value in further functions(that would cause trouble since value of Int == NULL...)
@@ -481,3 +519,6 @@ static ErrorCode parse_parameter_list(Parser *parser, ASTNode **node)
     *node = parameter_list;
     return ERR_NONE;
 }
+
+
+

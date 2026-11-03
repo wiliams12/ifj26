@@ -2,57 +2,145 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
+
 #include "ast.h"
 
-//this function assigns value to singular node
-ASTNode *ast_create(enum token_type type, const char *value){
+
+
+ // Creates a new AST node.
+ //value is copied; NULL is allowed.
+ 
+ASTNode *ast_create(ASTNodeType type, const char *value)
+{
     ASTNode *node = malloc(sizeof(ASTNode));
 
-    if(!node){
+    if (node == NULL) {
         return NULL;
     }
 
     node->type = type;
+    node->value = NULL;
 
+    node->children = NULL;
+    node->children_count = 0;
+    node->children_capacity = 0;
 
-    if(value != NULL){
-        node->value = malloc(sizeof(char)*strlen(value) + 1);
-        if(!node->value){
+    node->is_main = false;
+    node->is_mutable = false;
+
+    if (value != NULL) {
+        size_t value_length = strlen(value);
+
+        node->value = malloc(value_length + 1);
+
+        if (node->value == NULL) {
             free(node);
             return NULL;
         }
+
         strcpy(node->value, value);
-    }else{
-        node->value = NULL;
     }
-
-
-    node->left = NULL;
-    node->right = NULL;
 
     return node;
 }
 
-//add proper branching to node
-ASTNode *ast_create_binary(enum token_type type, ASTNode *left, ASTNode *right){
-    ASTNode *node = ast_create(type, NULL);
-    if(!node){
+
+
+ //adds a child to the parent node.
+ //parent takes ownership of the child on success.
+ErrorCode ast_add_child(ASTNode *parent, ASTNode *child)
+{
+    if (parent == NULL || child == NULL) {
+        return ERR_INTERNAL;
+    }
+
+    if (parent->children_count == parent->children_capacity) {
+
+        size_t new_capacity;
+
+        if (parent->children_capacity == 0) {
+            new_capacity = 4;
+        } else {
+            if (parent->children_capacity > SIZE_MAX / 2) {
+                return ERR_INTERNAL;
+            }
+
+            new_capacity = parent->children_capacity * 2;
+        }
+
+        //check for multiplication overfloW
+        if (new_capacity > SIZE_MAX / sizeof(ASTNode *)) {
+            return ERR_INTERNAL;
+        }
+
+        ASTNode **new_children = realloc(parent->children, new_capacity * sizeof(ASTNode *));
+
+        if (new_children == NULL) {
+            return ERR_INTERNAL;
+        }
+
+        parent->children = new_children;
+        parent->children_capacity = new_capacity;
+    }
+
+    parent->children[parent->children_count] = child;
+    parent->children_count++;
+
+    return ERR_NONE;
+}
+
+
+
+//Creates a binary operation node with two children
+ 
+ASTNode *ast_create_binary(
+    ASTNodeType type,
+    ASTNode *left,
+    ASTNode *right
+)
+{
+    if (left == NULL || right == NULL) {
         return NULL;
     }
-    node->left = left;
-    node->right = right;
+
+    ASTNode *node = ast_create(type, NULL);
+
+    if (node == NULL) {
+        return NULL;
+    }
+
+    //allocate space for exactly two children
+    node->children = malloc(2 * sizeof(ASTNode *));
+
+    if (node->children == NULL) {
+        free(node);
+        return NULL;
+    }
+
+    node->children[0] = left;
+    node->children[1] = right;
+
+    node->children_count = 2;
+    node->children_capacity = 2;
+
     return node;
 }
 
-//free function for the whole tree
-void ast_free(ASTNode *node){
-    if(node == NULL) return;
-    
-    ast_free(node->left);        
-    ast_free(node->right);        
 
+//recursively frees the entire AST subtree
+void ast_free(ASTNode *node)
+{
+    if (node == NULL) {
+        return;
+    }
+
+    //Free all child subtrees first
+    for (size_t i = 0; i < node->children_count; i++) {
+        ast_free(node->children[i]);
+    }
+
+    free(node->children);
     free(node->value);
     free(node);
 }
-
-//TODO: pridať viac detí na jednom node než 2 

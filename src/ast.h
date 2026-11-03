@@ -3,19 +3,79 @@
 #ifndef AST_H
 #define AST_H
 
+#include <stdbool.h>
+#include <stddef.h>
+
 #include "scanner.h"
+#include "error.h"
 
-// defining structure for AST nodes used in binnary trees 
-typedef struct ASTNode{
-    enum token_type type;
+//Types of nodes used in the AST
+typedef enum {
+    //program structure 
+    AST_PROGRAM,
+    AST_FUNCTION,
+    AST_PARAMETER_LIST,
+    AST_PARAMETER,
+    AST_TYPE,
+    AST_BLOCK,
+
+    //statements
+    AST_VAR_DECL,
+    AST_ASSIGNMENT,
+    AST_FUNCTION_CALL,
+    AST_RETURN,
+    AST_IF,
+    AST_WHILE,
+    AST_EXPRESSION_STATEMENT,
+
+    //Expressions
+    AST_BINARY_OP,
+    AST_UNARY_OP,
+    AST_IDENTIFIER,
+    AST_LITERAL
+
+} ASTNodeType;
+
+
+//Structure representing one node of the AST
+typedef struct ASTNode {
+    ASTNodeType type;
+
+    //optional textual value owned by this node
     char *value;
-    struct ASTNode *left;
-    struct ASTNode *right;
-}ASTNode;
 
-//declaring functions to be used in ast.c 
-ASTNode *ast_create(enum token_type, const char *value);
-ASTNode *ast_create_binary(enum token_type, ASTNode *left, ASTNode *right);
+    //dynamic array of child nodes
+    struct ASTNode **children;
+    size_t children_count;
+    size_t children_capacity;
+
+    //additional information for specific node types
+    bool is_main;
+    bool is_mutable;
+
+} ASTNode;
+
+
+//Creates a new AST node
+ //The value is copied; NULL is allowed
+ASTNode *ast_create(ASTNodeType type, const char *value);
+
+
+//Adds a child to the parent node
+//The parent takes ownership of the child on success
+ErrorCode ast_add_child(ASTNode *parent, ASTNode *child);
+
+
+//creates a binary operation node with two children
+ASTNode *ast_create_binary(
+    ASTNodeType type,
+    ASTNode *left,
+    ASTNode *right
+);
+
+
+//recursively frees the entire AST subtree.
+ 
 void ast_free(ASTNode *node);
 
 #endif

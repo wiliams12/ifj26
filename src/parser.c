@@ -5,6 +5,10 @@
 #include "parser.h"
 #include "error.h"
 
+//Internal helper functions for parser (not included in parser.h)
+static ErrorCode parse_function(Parser *parser, ASTNode **node, bool *is_main);
+static const char *get_type_name(enum token_type type);
+static ErrorCode parse_type(Parser *parser, ASTNode **node);
 
 //inicialize parser token
 void parser_init(Parser *parser, FILE *input)
@@ -155,6 +159,7 @@ ErrorCode parse_program(Parser *parser, ASTNode **root)
 {
     ErrorCode err;
     int function_count = 0;
+    bool has_main = false;
 
     if (parser == NULL || root == NULL)
         return ERR_INTERNAL;
@@ -167,24 +172,44 @@ ErrorCode parse_program(Parser *parser, ASTNode **root)
     if (err != ERR_NONE)
         return err;
 
-    //skip empty lines 
+    //skip empty lines
     while (parser_check(parser, TOK_NEWLINE)) {
         err = parser_advance(parser);
         if (err != ERR_NONE)
             return err;
     }
 
-    //Parse function definitions 
+    //parse function definitions 
     while (!parser_check(parser, TOK_EOF)) {
+        ASTNode *function_node = NULL;
+        bool is_main = false;
 
-        if (!parser_check(parser, TOK_KW_DEF) && !parser_check(parser, TOK_ANNOTATION)) {
+        //check whether a function definition starts here 
+        if (!parser_check(parser, TOK_KW_DEF) &&
+            !parser_check(parser, TOK_ANNOTATION)) {
             return ERR_SYNTAX;
         }
 
         //parse one function 
-        // TODO: call parse_function()
+        err = parse_function(parser, &function_node, &is_main);
+        if (err != ERR_NONE) {
+            ast_free(function_node);
+            return err;
+        }
+
+        //check for duplicate main function 
+        if (is_main) {
+            if (has_main) {
+                ast_free(function_node);
+                return ERR_REDEFINED;
+            }
+
+            has_main = true;
+        }
 
         function_count++;
+
+        // TODO: Add function_node to the program AST 
 
         //skip empty lines between functions 
         while (parser_check(parser, TOK_NEWLINE)) {
@@ -193,9 +218,121 @@ ErrorCode parse_program(Parser *parser, ASTNode **root)
                 return err;
         }
     }
+
     if (function_count == 0)
         return ERR_SYNTAX;
+
+    if (!has_main)
+        return ERR_UNDEFINED;
 
     return ERR_NONE;
 }
 
+
+// Parsing one function definition 
+static ErrorCode parse_function(
+    Parser *parser,
+    ASTNode **node,
+    bool *is_main
+)
+{
+    ErrorCode err;
+    char *function_name = NULL;
+
+    if (parser == NULL || node == NULL || is_main == NULL)
+        return ERR_INTERNAL;
+
+    *node = NULL;
+    *is_main = false;
+
+    // Check for @main annotation 
+    if (parser_check(parser, TOK_ANNOTATION)) {
+
+        err = parser_advance(parser);
+        if (err != ERR_NONE)
+            return err;
+
+        //Check identifier main 
+        if (!parser_check(parser, TOK_IDENTIFIER))
+            return ERR_SYNTAX;
+
+        if (parser->current_token.value == NULL ||
+            strcmp(parser->current_token.value, "main") != 0)
+            return ERR_SYNTAX;
+
+        err = parser_advance(parser);
+        if (err != ERR_NONE)
+            return err;
+
+        //Check def keyword 
+        if (!parser_check(parser, TOK_KW_DEF))
+            return ERR_SYNTAX;
+
+        *is_main = true;
+
+    } else if (!parser_check(parser, TOK_KW_DEF)) {
+        return ERR_SYNTAX;
+    }
+
+    //* Consume def keyword *
+    err = parser_advance(parser);
+    if (err != ERR_NONE)
+        return err;
+
+    //* Check function name *
+    if (!parser_check(parser, TOK_IDENTIFIER))
+        return ERR_SYNTAX;
+
+    //* Copy function name *
+    if (parser->current_token.value == NULL)
+        return ERR_INTERNAL;
+
+    function_name = strdup(parser->current_token.value);
+    if (function_name == NULL)
+        return ERR_INTERNAL;
+
+    //* Consume function name *
+    err = parser_advance(parser);
+    if (err != ERR_NONE) {
+        free(function_name);
+        return err;
+    }
+
+    //* TODO: Parse function parameters and return type *
+
+    free(function_name);
+
+    return ERR_NONE;
+}
+
+
+static const char *get_type_name(enum token_type type)
+{
+    switch (type) {
+        case TOK_KW_INT:     return "Int";
+        case TOK_KW_DOUBLE:  return "Double";
+        case TOK_KW_STRING:  return "String";
+        case TOK_KW_UNIT:    return "Unit";
+        case TOK_KW_BOOLEAN: return "Boolean";
+        default:             return NULL;
+    }
+}
+
+static ErrorCode parse_type(Parser *parser, ASTNode **node)
+{
+    if (parser == NULL || node == NULL)
+        return ERR_INTERNAL;
+
+    *node = NULL;
+
+    const char *type_name = get_type_name(parser->current_token.type);
+
+    if (type_name == NULL)
+        return ERR_SYNTAX;
+
+    *node = ast_create(AST_TYPE, type_name);
+    if (*node == NULL)
+        return ERR_INTERNAL;
+
+    return parser_advance(parser);
+}

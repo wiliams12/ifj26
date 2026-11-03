@@ -5,10 +5,13 @@
 #include "parser.h"
 #include "error.h"
 
-//Internal helper functions for parser (not included in parser.h)
+//Internal helper functions for parser (ot encapsulated functions)
 static ErrorCode parse_function(Parser *parser, ASTNode **node, bool *is_main);
 static const char *get_type_name(enum token_type type);
 static ErrorCode parse_type(Parser *parser, ASTNode **node);
+static ErrorCode parse_parameter(Parser *parser, ASTNode **node);
+
+
 
 //inicialize parser token
 void parser_init(Parser *parser, FILE *input)
@@ -305,7 +308,7 @@ static ErrorCode parse_function(
     return ERR_NONE;
 }
 
-
+//naming tokens so we dont have to access value in further functions(that would cause trouble since value of Int == NULL...)
 static const char *get_type_name(enum token_type type)
 {
     switch (type) {
@@ -318,6 +321,7 @@ static const char *get_type_name(enum token_type type)
     }
 }
 
+//creating ast node and moving parser to the next token
 static ErrorCode parse_type(Parser *parser, ASTNode **node)
 {
     if (parser == NULL || node == NULL)
@@ -335,4 +339,145 @@ static ErrorCode parse_type(Parser *parser, ASTNode **node)
         return ERR_INTERNAL;
 
     return parser_advance(parser);
+}
+
+
+static ErrorCode parse_parameter(Parser *parser, ASTNode **node)
+{
+    ErrorCode err;
+    ASTNode *parameter = NULL;
+    ASTNode *type = NULL;
+
+    if (parser == NULL || node == NULL)
+        return ERR_INTERNAL;
+
+    *node = NULL;
+
+    // check parameter name
+    if (!parser_check(parser, TOK_IDENTIFIER))
+        return ERR_SYNTAX;
+
+    if (parser->current_token.value == NULL) 
+        return ERR_INTERNAL;
+
+    //create parameter node
+    parameter = ast_create(AST_PARAMETER, parser->current_token.value);
+    if (parameter == NULL)
+        return ERR_INTERNAL;
+
+    //consume parameter name
+    err = parser_advance(parser);
+    if (err != ERR_NONE) {
+        ast_free(parameter);
+        return err;
+    }
+
+    //expect colon
+    err = parser_expect(parser, TOK_COLON);
+    if (err != ERR_NONE) {
+        ast_free(parameter);
+        return err;
+    }
+
+    //parse parameter type
+    err = parse_type(parser, &type);
+    if (err != ERR_NONE) {
+        ast_free(parameter);
+        ast_free(type);
+        return err;
+    }
+
+    //add type as parameter child
+    err = ast_add_child(parameter, type);
+    if (err != ERR_NONE) {
+        ast_free(parameter);
+        ast_free(type);
+        return err;
+    }
+
+    *node = parameter;
+
+    return ERR_NONE;
+}
+
+
+//parses parameters and checks for parantheses or ":"
+static ErrorCode parse_parameter_list(Parser *parser, ASTNode **node)
+{
+    ErrorCode err;
+    ASTNode *parameter_list = NULL;
+    ASTNode *parameter = NULL;
+
+    if (parser == NULL || node == NULL)
+        return ERR_INTERNAL;
+
+    *node = NULL;
+
+    //create parameter list node
+    parameter_list = ast_create(AST_PARAMETER_LIST, NULL);
+    if (parameter_list == NULL)
+        return ERR_INTERNAL;
+
+    if (!parser_check(parser, TOK_L_PARENTHESIS)) {
+        *node = parameter_list;
+        return ERR_NONE;
+    }
+
+    //consume opening parenthesis
+    err = parser_advance(parser);
+    if (err != ERR_NONE) {
+        ast_free(parameter_list);
+        return err;
+    }
+
+    //check for empty parameter list: ()
+    if (parser_check(parser, TOK_R_PARENTHESIS)) {
+        err = parser_advance(parser);
+        if (err != ERR_NONE) {
+            ast_free(parameter_list);
+            return err;
+        }
+
+        *node = parameter_list;
+        return ERR_NONE;
+    }
+
+    //parse parameters
+    while (true) {
+        err = parse_parameter(parser, &parameter);
+        if (err != ERR_NONE) {
+            ast_free(parameter_list);
+            ast_free(parameter);
+            return err;
+        }
+
+        err = ast_add_child(parameter_list, parameter);
+        if (err != ERR_NONE) {
+            ast_free(parameter_list);
+            ast_free(parameter);
+            return err;
+        }
+
+        parameter = NULL;
+
+        //check for comma
+        if (!parser_check(parser, TOK_COMMA))
+            break;
+
+        err = parser_advance(parser);
+        if (err != ERR_NONE) {
+            ast_free(parameter_list);
+            return err;
+        }
+    }
+
+    //expect closing parenthesis
+    err = parser_expect(parser, TOK_R_PARENTHESIS);
+    if (err != ERR_NONE) {
+        ast_free(parameter_list);
+        return err;
+    }
+
+    *node = parameter_list;
+    return ERR_NONE;
 }

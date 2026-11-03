@@ -1,7 +1,9 @@
+//Marco Suga - xsugama00
+
 #ifndef AST_H
 #define AST_H
 
-#include "scanner"
+#include "scanner.h"
 
 // defining structure for AST nodes used in binnary trees 
 typedef struct ASTNode{

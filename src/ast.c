@@ -1,3 +1,5 @@
+//Marco Suga - xsugama00
+
 #include <stdlib.h>
 #include <string.h>
 #include "ast.h"
@@ -52,3 +54,5 @@ void ast_free(ASTNode *node){
     free(node->value);
     free(node);
 }
+
+//TODO: pridať viac detí na jednom node než 2 

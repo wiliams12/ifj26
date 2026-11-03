@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include "scanner.h"
+#include "error.h"
 
 
 typedef struct {
@@ -18,7 +19,15 @@ typedef struct {
 //defining functions:
 void parser_init(Parser *parser, FILE *input);
 const struct Token *parser_peek(const Parser *parser);
-void parser_advance(Parser *parser);
+ErrorCode parser_advance(Parser *parser);
 void parser_free(Parser *parser);
+
+bool parser_check(const Parser *parser, enum token_type type);
+bool parser_match(Parser *parser, enum token_type type);
+ErrorCode parser_expect(Parser *parser, enum token_type type);
+
+ErrorCode parse_program(Parser *parser);
+static ErrorCode parse_import(Parser *parser);
+
 
 #endif

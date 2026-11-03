@@ -1,6 +1,7 @@
 //Marco Šuga - xsugama00
 
 #include <stdlib.h>
+#include <string.h>
 #include "parser.h"
 #include "error.h"
 
@@ -19,13 +20,15 @@ void parser_init(Parser *parser, FILE *input)
     parser->has_current = false;
     parser->has_lookahead = false;
 
-    // load first token
+    // Load first token
     parser->current_token = next_token(parser->input);
     parser->has_current = true;
 
-    // load next token
-    parser->lookahead_token = next_token(parser->input);
-    parser->has_lookahead = true;
+    // Load lookahead only if current token is not EOF
+    if (parser->current_token.type != TOK_EOF) {
+        parser->lookahead_token = next_token(parser->input);
+        parser->has_lookahead = true;
+    }
 }
 
 //checking if parser has some token after the current one and if so returning it
@@ -38,35 +41,31 @@ const struct Token *parser_peek(const Parser *parser)
 }
 
 //moving on to the next token
-void parser_advance(Parser *parser)
+ErrorCode parser_advance(Parser *parser)
 {
-    if (parser == NULL || !parser->has_lookahead)
-        error_exit("Invalid parser state", ERR_INTERNAL, 0);
+    if (parser == NULL || !parser->has_current || !parser->has_lookahead)
+        return ERR_INTERNAL;
 
-    // Check for advancing behind the end of input
-    if (parser->has_current && parser->current_token.type == TOK_EOF)
-        error_exit("Attempt to advance past EOF", ERR_INTERNAL, 0);
+    // Free the old current token
+    free(parser->current_token.value);
 
-    if (parser->has_current)
-        free(parser->current_token.value);
-
-    //moving lookahead token to current
+    // Move lookahead to current
     parser->current_token = parser->lookahead_token;
     parser->has_current = true;
 
+    // Clear lookahead
     parser->lookahead_token.value = NULL;
     parser->has_lookahead = false;
 
-    if (parser->current_token.type == TOK_EOF) {
-    parser->has_lookahead = false;
-    parser->lookahead_token.value = NULL;
-    return;
-    }
+    // Do not load another token after EOF
+    if (parser->current_token.type == TOK_EOF)
+        return ERR_NONE;
 
-    // Loading new token
+    // Load next lookahead token
     parser->lookahead_token = next_token(parser->input);
     parser->has_lookahead = true;
 
+    return ERR_NONE;
 }
 
 
@@ -100,17 +99,54 @@ bool parser_check(const Parser *parser, enum token_type type){
 }
 
 //consuming the token if true and then advancing
-bool parser_match(Parser *parser, enum token_type type){
-    if(!parser_check(parser, type)) return false;
+bool parser_match(Parser *parser, enum token_type type)
+{
+    if (!parser_check(parser, type))
+        return false;
 
-    parser_advance(parser);
-    return true;
+    return parser_advance(parser) == ERR_NONE;
 }
 
 //if match fails, create an error code
-void parser_expect(Parser *parser, enum token_type type)
+ErrorCode parser_expect(Parser *parser, enum token_type type)
 {
-    if (!parser_match(parser, type))
-        error_exit("Unexpected token", ERR_SYNTAX, 0);
+    if (!parser_check(parser, type))
+        return ERR_SYNTAX;
+
+    return parser_advance(parser);
 }
 
+ //parsing the mandatory import statement
+static ErrorCode parse_import(Parser *parser)
+{
+    ErrorCode err;
+
+    err = parser_expect(parser, TOK_KW_IMPORT);
+    if (err != ERR_NONE)
+        return err;
+
+    if (!parser_check(parser, TOK_IDENTIFIER))
+        return ERR_SYNTAX;
+
+    if (parser->current_token.value == NULL ||
+        strcmp(parser->current_token.value, "ifj26") != 0)
+        return ERR_SYNTAX;
+
+    err = parser_advance(parser);
+    if (err != ERR_NONE)
+        return err;
+
+    err = parser_expect(parser, TOK_DOT);
+    if (err != ERR_NONE)
+        return err;
+
+    err = parser_expect(parser, TOK_STAR);
+    if (err != ERR_NONE)
+        return err;
+
+    err = parser_expect(parser, TOK_NEWLINE);
+    if (err != ERR_NONE)
+        return err;
+
+    return ERR_NONE;
+}

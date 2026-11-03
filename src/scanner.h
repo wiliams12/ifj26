@@ -58,7 +58,6 @@ enum token_type {
     TOK_GREATER_EQ,
     TOK_NOT_EQ,
     TOK_DOT,
-    TOK_STAR,
     TOK_ANNOTATION
 };
 

@@ -188,8 +188,6 @@ struct Token next_token(FILE *input) {
                 // the specification states that .2 is a valid float - the '.'
                 // is not used elsewhere so the jump straight to float is valid
                 current_state = STATE_DOT_OR_FLOAT;
-            } else if (current == '*') {
-                return return_value(value, stored, TOK_STAR, false);
             } else if (current == '@') {
                 return return_value(value, stored, TOK_ANNOTATION, false);
             } else if (current == ' ') {

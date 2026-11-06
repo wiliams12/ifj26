@@ -4,6 +4,7 @@
 #include <string.h>
 #include "parser.h"
 #include "error.h"
+#include "expression_parser.h"
 
 //Internal helper functions for parser (ot encapsulated functions)
 static ErrorCode parse_function(Parser *parser, ASTNode **node, bool *is_main);
@@ -15,6 +16,15 @@ static ErrorCode parse_parameter_list(Parser *parser, ASTNode **node);
 static ErrorCode parse_block(Parser *parser, ASTNode **node);
 static ErrorCode parse_statement(Parser *parser, ASTNode **node);
 
+
+//internal helper functions for statement parsing
+static ErrorCode parse_variable_declaration(Parser *parser, ASTNode **node);
+static ErrorCode parse_assignment(Parser *parser, ASTNode **node);
+static ErrorCode parse_function_call(Parser *parser, ASTNode **node);
+static ErrorCode parse_return(Parser *parser, ASTNode **node);
+static ErrorCode parse_if(Parser *parser, ASTNode **node);
+static ErrorCode parse_while(Parser *parser, ASTNode **node);
+static ErrorCode parse_expression_statement(Parser *parser, ASTNode **node);
 
 
 //inicialize parser token
@@ -289,8 +299,7 @@ static ErrorCode parse_function(Parser *parser, ASTNode **node, bool *is_main)
     if (parser->current_token.value == NULL)
         return ERR_INTERNAL;
 
-    // Create function node before advancing.
-    // ast_create() copies the function name.
+    // Create function node before advancing
     function = ast_create(AST_FUNCTION, parser->current_token.value);
     if (function == NULL)
         return ERR_INTERNAL;
@@ -539,10 +548,9 @@ static ErrorCode parse_parameter_list(Parser *parser, ASTNode **node)
 
 static ErrorCode parse_block(Parser *parser, ASTNode **node)
 {
-    ErrorCode err = ERR_NONE;
+    ErrorCode err;
     ASTNode *block = NULL;
     ASTNode *statement = NULL;
-    bool indented_block = false;
 
     if (parser == NULL || node == NULL)
         return ERR_INTERNAL;
@@ -553,112 +561,67 @@ static ErrorCode parse_block(Parser *parser, ASTNode **node)
     if (block == NULL)
         return ERR_INTERNAL;
 
-    /*
-     * An indented block starts with NEWLINE and INDENT.
-     * Otherwise, the function body is a single statement.
-     */
-    if (parser_check(parser, TOK_NEWLINE)) {
-        indented_block = true;
+    err = parser_expect(parser, TOK_NEWLINE);
+    if (err != ERR_NONE)
+        goto cleanup;
 
-        /* Skip newlines before the indentation. */
-        while (parser_check(parser, TOK_NEWLINE)) {
-            err = parser_advance(parser);
-            if (err != ERR_NONE)
-                goto cleanup;
-        }
+    err = parser_expect(parser, TOK_INDENT);
+    if (err != ERR_NONE)
+        goto cleanup;
 
-        err = parser_expect(parser, TOK_INDENT);
-        if (err != ERR_NONE)
-            goto cleanup;
+    //parse until end of block
+    while (!parser_check(parser, TOK_DEDENT)) {
 
-        /* Parse statements until the matching DEDENT. */
-        while (!parser_check(parser, TOK_DEDENT)) {
-            if (parser_check(parser, TOK_EOF)) {
-                err = ERR_SYNTAX;
-                goto cleanup;
-            }
-
-            /* Empty lines do not represent statements. */
-            if (parser_check(parser, TOK_NEWLINE)) {
-                err = parser_advance(parser);
-                if (err != ERR_NONE)
-                    goto cleanup;
-                continue;
-            }
-
-            err = parse_statement(parser, &statement);
-            if (err != ERR_NONE)
-                goto cleanup;
-
-            err = ast_add_child(block, statement);
-            if (err != ERR_NONE)
-                goto cleanup;
-
-            statement = NULL;
-
-            /*
-             * A statement must be followed by a separator
-             * or by the end of the block.
-             */
-            if (parser_check(parser, TOK_NEWLINE)) {
-                /* Consume all consecutive newlines. */
-                while (parser_check(parser, TOK_NEWLINE)) {
-                    err = parser_advance(parser);
-                    if (err != ERR_NONE)
-                        goto cleanup;
-                }
-            } else if (parser_check(parser, TOK_TERMINATOR)) {
-                err = parser_advance(parser);
-                if (err != ERR_NONE)
-                    goto cleanup;
-
-                /* A semicolon must separate two statements. */
-                if (parser_check(parser, TOK_TERMINATOR) ||
-                    parser_check(parser, TOK_NEWLINE) ||
-                    parser_check(parser, TOK_DEDENT) ||
-                    parser_check(parser, TOK_EOF)) {
-                    err = ERR_SYNTAX;
-                    goto cleanup;
-                }
-            } else if (!parser_check(parser, TOK_DEDENT)) {
-                err = ERR_SYNTAX;
-                goto cleanup;
-            }
-        }
-
-        /* An indented block must contain at least one statement. */
-        if (block->children_count == 0) {
+        if (parser_check(parser, TOK_EOF)) {
             err = ERR_SYNTAX;
             goto cleanup;
         }
 
-        /* Consume the DEDENT belonging to this block. */
-        err = parser_advance(parser);
-        if (err != ERR_NONE)
-            goto cleanup;
-    } else {
-        /*
-         * A single-statement function body.
-         * The statement must be an expression or function call.
-         */
         err = parse_statement(parser, &statement);
         if (err != ERR_NONE)
             goto cleanup;
-
-        if (statement->type != AST_EXPRESSION_STATEMENT &&
-            statement->type != AST_FUNCTION_CALL) {
-            err = ERR_SYNTAX;
-            goto cleanup;
-        }
 
         err = ast_add_child(block, statement);
         if (err != ERR_NONE)
             goto cleanup;
 
         statement = NULL;
+
+      //Checking for statement separation
+        if (parser_check(parser, TOK_NEWLINE)) {
+            err = parser_advance(parser);
+            if (err != ERR_NONE)
+                goto cleanup;
+        }
+        else if (parser_check(parser, TOK_TERMINATOR)) {
+            err = parser_advance(parser);
+            if (err != ERR_NONE)
+                goto cleanup;
+
+            //Checking for another statement after semicolon
+            if (parser_check(parser, TOK_TERMINATOR) ||
+                parser_check(parser, TOK_NEWLINE) ||
+                parser_check(parser, TOK_DEDENT) ||
+                parser_check(parser, TOK_EOF)) {
+                err = ERR_SYNTAX;
+                goto cleanup;
+            }
+        }
+        else if (!parser_check(parser, TOK_DEDENT)) {
+            err = ERR_SYNTAX;
+            goto cleanup;
+        }
     }
 
-    (void)indented_block;
+    if (block->children_count == 0) {
+        err = ERR_SYNTAX;
+        goto cleanup;
+    }
+
+    //consume the DEDENT belonging to this block. 
+    err = parser_advance(parser);
+    if (err != ERR_NONE)
+        goto cleanup;
 
     *node = block;
     return ERR_NONE;
@@ -668,4 +631,49 @@ cleanup:
     ast_free(block);
     return err;
 }
- 
+
+
+
+static ErrorCode parse_statement(Parser *parser, ASTNode **node)
+{
+    const struct Token *lookahead;
+
+    if (parser == NULL || node == NULL)
+        return ERR_INTERNAL;
+
+    *node = NULL;
+
+    if (parser_check(parser, TOK_KW_VAL) ||
+        parser_check(parser, TOK_KW_VAR)) {
+        return parse_variable_declaration(parser, node);
+    }
+
+    if (parser_check(parser, TOK_KW_RETURN))
+        return parse_return(parser, node);
+
+    if (parser_check(parser, TOK_KW_IF))
+        return parse_if(parser, node);
+
+    if (parser_check(parser, TOK_KW_WHILE))
+        return parse_while(parser, node);
+
+    //check if stats an assignment or function call
+    if (parser_check(parser, TOK_IDENTIFIER)) {
+
+        lookahead = parser_peek(parser);
+
+        if (lookahead == NULL)
+            return ERR_INTERNAL;
+
+        if (lookahead->type == TOK_L_PARENTHESIS)
+            return parse_function_call(parser, node);
+
+        if (lookahead->type == TOK_ASSIGN)
+            return parse_assignment(parser, node);
+
+        return ERR_SYNTAX;
+    }
+
+  //statement is an expression
+    return parse_expression_statement(parser, node);
+}

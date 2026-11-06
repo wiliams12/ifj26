@@ -9,8 +9,11 @@
 static ErrorCode parse_function(Parser *parser, ASTNode **node, bool *is_main);
 static const char *get_type_name(enum token_type type);
 static ErrorCode parse_type(Parser *parser, ASTNode **node);
+
 static ErrorCode parse_parameter(Parser *parser, ASTNode **node);
 static ErrorCode parse_parameter_list(Parser *parser, ASTNode **node);
+static ErrorCode parse_block(Parser *parser, ASTNode **node);
+static ErrorCode parse_statement(Parser *parser, ASTNode **node);
 
 
 
@@ -240,6 +243,7 @@ static ErrorCode parse_function(Parser *parser, ASTNode **node, bool *is_main)
     ASTNode *function = NULL;
     ASTNode *parameter_list = NULL;
     ASTNode *return_type = NULL;
+    ASTNode *block = NULL;
 
     if (parser == NULL || node == NULL || is_main == NULL)
         return ERR_INTERNAL;
@@ -336,6 +340,17 @@ static ErrorCode parse_function(Parser *parser, ASTNode **node, bool *is_main)
     if (err != ERR_NONE)
         goto cleanup;
 
+    // Parse function body
+    err = parse_block(parser, &block);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    err = ast_add_child(function, block);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    block = NULL;
+
     *node = function;
     return ERR_NONE;
 
@@ -343,6 +358,7 @@ cleanup:
     ast_free(function);
     ast_free(parameter_list);
     ast_free(return_type);
+    ast_free(block);
     return err;
 }
 
@@ -521,4 +537,90 @@ static ErrorCode parse_parameter_list(Parser *parser, ASTNode **node)
 }
 
 
+static ErrorCode parse_block(Parser *parser, ASTNode **node)
+{
+    ErrorCode err;
+    ASTNode *block = NULL;
+    ASTNode *statement = NULL;
 
+    if (parser == NULL || node == NULL)
+        return ERR_INTERNAL;
+
+    *node = NULL;
+
+    block = ast_create(AST_BLOCK, NULL);
+    if (block == NULL)
+        return ERR_INTERNAL;
+
+    // Check whether the function body is an indented block.
+    if (parser_check(parser, TOK_NEWLINE)) {
+
+        // Consume newline.
+        err = parser_advance(parser);
+        if (err != ERR_NONE)
+            goto cleanup;
+
+        // Expect and consume INDENT.
+        err = parser_expect(parser, TOK_INDENT);
+        if (err != ERR_NONE)
+            goto cleanup;
+
+        // Parse statements until DEDENT.
+        while (!parser_check(parser, TOK_DEDENT)) {
+
+            // EOF before DEDENT means an incomplete block.
+            if (parser_check(parser, TOK_EOF)) {
+                err = ERR_SYNTAX;
+                goto cleanup;
+            }
+
+            // Skip empty lines.
+            if (parser_check(parser, TOK_NEWLINE)) {
+                err = parser_advance(parser);
+                if (err != ERR_NONE)
+                    goto cleanup;
+
+                continue;
+            }
+
+            // Parse one statement.
+            err = parse_statement(parser, &statement);
+            if (err != ERR_NONE)
+                goto cleanup;
+
+            // Add statement to the block.
+            err = ast_add_child(block, statement);
+            if (err != ERR_NONE)
+                goto cleanup;
+
+            statement = NULL;
+
+            // Consume newline after the statement.
+            if (parser_check(parser, TOK_NEWLINE)) {
+                err = parser_advance(parser);
+                if (err != ERR_NONE)
+                    goto cleanup;
+            } else if (!parser_check(parser, TOK_DEDENT)) {
+                err = ERR_SYNTAX;
+                goto cleanup;
+            }
+        }
+
+        // Consume DEDENT.
+        err = parser_advance(parser);
+        if (err != ERR_NONE)
+            goto cleanup;
+
+    } else {
+        // TODO: Parse single-expression function body.
+    }
+
+    *node = block;
+    return ERR_NONE;
+
+cleanup:
+    ast_free(block);
+    ast_free(statement);
+    return err;
+}
+ 

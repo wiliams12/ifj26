@@ -802,3 +802,207 @@ cleanup:
     return err;
 }
 
+
+//creating a node in AST- assigned value do variable
+static ErrorCode parse_assignment(Parser *parser, ASTNode **node)
+{
+    ErrorCode err;
+    ASTNode *assignment = NULL;
+    ASTNode *right_side = NULL;
+    const char *variable_name;
+
+    if (parser == NULL || node == NULL)
+        return ERR_INTERNAL;
+
+    *node = NULL;
+
+
+    if (!parser_check(parser, TOK_IDENTIFIER))
+        return ERR_SYNTAX;
+
+    if (parser->current_token.value == NULL)
+        return ERR_INTERNAL;
+
+    variable_name = parser->current_token.value;
+
+
+    assignment = ast_create(AST_ASSIGNMENT, variable_name);
+    if (assignment == NULL)
+        return ERR_INTERNAL;
+
+    err = parser_advance(parser);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    err = parser_expect(parser, TOK_ASSIGN);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    //right side can be function call or an expression
+    if (parser_check(parser, TOK_IDENTIFIER)) {
+        const struct Token *lookahead = parser_peek(parser);
+
+        if (lookahead == NULL) {
+            err = ERR_INTERNAL;
+            goto cleanup;
+        }
+
+        if (lookahead->type == TOK_L_PARENTHESIS) {
+            err = parse_function_call(parser, &right_side);
+        } else {
+            err = parse_expression(parser, &right_side);
+        }
+    } else {
+        err = parse_expression(parser, &right_side);
+    }
+
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    err = ast_add_child(assignment, right_side);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    right_side = NULL;
+
+    *node = assignment;
+    return ERR_NONE;
+
+cleanup:
+    ast_free(assignment);
+    ast_free(right_side);
+
+    return err;
+}
+
+
+static ErrorCode parse_function_call(Parser *parser, ASTNode **node)
+{
+    ErrorCode err;
+    ASTNode *function_call = NULL;
+    ASTNode *argument_list = NULL;
+    ASTNode *argument = NULL;
+    const char *function_name;
+
+    if (parser == NULL || node == NULL)
+        return ERR_INTERNAL;
+
+    *node = NULL;
+
+    if (!parser_check(parser, TOK_IDENTIFIER))
+        return ERR_SYNTAX;
+
+    if (parser->current_token.value == NULL)
+        return ERR_INTERNAL;
+
+    function_name = parser->current_token.value;
+
+    //creating node of new fciton
+    function_call = ast_create(AST_FUNCTION_CALL, function_name);
+    if (function_call == NULL)
+        return ERR_INTERNAL;
+
+
+    err = parser_advance(parser);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+
+    err = parser_expect(parser, TOK_L_PARENTHESIS);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+
+    argument_list = ast_create(AST_ARGUMENT_LIST, NULL);
+    if (argument_list == NULL) {
+        err = ERR_INTERNAL;
+        goto cleanup;
+    }
+
+    if (!parser_check(parser, TOK_R_PARENTHESIS)) {
+        while (true) {
+
+            //arg can be literal or id
+            if (parser_check(parser, TOK_LITERAL)) {
+                if (parser->current_token.value == NULL) {
+                    err = ERR_INTERNAL;
+                    goto cleanup;
+                }
+
+                argument = ast_create(
+                    AST_LITERAL,
+                    parser->current_token.value
+                );
+            }
+            else if (parser_check(parser, TOK_IDENTIFIER)) {
+                if (parser->current_token.value == NULL) {
+                    err = ERR_INTERNAL;
+                    goto cleanup;
+                }
+
+                argument = ast_create(
+                    AST_IDENTIFIER,
+                    parser->current_token.value
+                );
+            }
+            else {
+                err = ERR_SYNTAX;
+                goto cleanup;
+            }
+
+            if (argument == NULL) {
+                err = ERR_INTERNAL;
+                goto cleanup;
+            }
+
+            err = ast_add_child(argument_list, argument);
+            if (err != ERR_NONE)
+                goto cleanup;
+
+            argument = NULL;
+
+
+            err = parser_advance(parser);
+            if (err != ERR_NONE)
+                goto cleanup;
+
+            //if comma, we must expect an argument
+            if (parser_check(parser, TOK_COMMA)) {
+                err = parser_advance(parser);
+                if (err != ERR_NONE)
+                    goto cleanup;
+
+                continue;
+            }
+
+            break;
+        }
+    }
+
+
+    err = parser_expect(parser, TOK_R_PARENTHESIS);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+
+    err = ast_add_child(function_call, argument_list);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    argument_list = NULL;
+
+    *node = function_call;
+    return ERR_NONE;
+
+cleanup:
+    ast_free(function_call);
+    ast_free(argument_list);
+    ast_free(argument);
+
+    return err;
+}
+
+
+
+
+

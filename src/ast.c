@@ -1,18 +1,15 @@
-//Marco Suga - xsugama00
+// Marco Suga - xsugama00
 
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
 
 #include "ast.h"
 
+// Creates a new AST node.
+// value is copied; NULL is allowed.
 
-
- // Creates a new AST node.
- //value is copied; NULL is allowed.
- 
-ASTNode *ast_create(ASTNodeType type, const char *value)
-{
+ASTNode *ast_create(ASTNodeType type, const char *value) {
     ASTNode *node = malloc(sizeof(ASTNode));
 
     if (node == NULL) {
@@ -45,12 +42,9 @@ ASTNode *ast_create(ASTNodeType type, const char *value)
     return node;
 }
 
-
-
- //adds a child to the parent node.
- //parent takes ownership of the child on success.
-ErrorCode ast_add_child(ASTNode *parent, ASTNode *child)
-{
+// adds a child to the parent node.
+// parent takes ownership of the child on success.
+ErrorCode ast_add_child(ASTNode *parent, ASTNode *child) {
     if (parent == NULL || child == NULL) {
         return ERR_INTERNAL;
     }
@@ -69,12 +63,13 @@ ErrorCode ast_add_child(ASTNode *parent, ASTNode *child)
             new_capacity = parent->children_capacity * 2;
         }
 
-        //check for multiplication overfloW
+        // check for multiplication overfloW
         if (new_capacity > SIZE_MAX / sizeof(ASTNode *)) {
             return ERR_INTERNAL;
         }
 
-        ASTNode **new_children = realloc(parent->children, new_capacity * sizeof(ASTNode *));
+        ASTNode **new_children =
+            realloc(parent->children, new_capacity * sizeof(ASTNode *));
 
         if (new_children == NULL) {
             return ERR_INTERNAL;
@@ -90,19 +85,11 @@ ErrorCode ast_add_child(ASTNode *parent, ASTNode *child)
     return ERR_NONE;
 }
 
+// Creates a binary operation node with two children
 
-
-//Creates a binary operation node with two children
- 
-ASTNode *ast_create_binary(
-    ASTNodeType type,
-    ASTNode *left,
-    ASTNode *right
-)
-{
-    if (left == NULL || right == NULL) {
+ASTNode *ast_create_binary(ASTNodeType type, ASTNode *left, ASTNode *right) {
+    if (left == NULL || right == NULL)
         return NULL;
-    }
 
     ASTNode *node = ast_create(type, NULL);
 
@@ -110,7 +97,7 @@ ASTNode *ast_create_binary(
         return NULL;
     }
 
-    //allocate space for exactly two children
+    // allocate space for exactly two children
     node->children = malloc(2 * sizeof(ASTNode *));
 
     if (node->children == NULL) {
@@ -127,15 +114,13 @@ ASTNode *ast_create_binary(
     return node;
 }
 
-
-//recursively frees the entire AST subtree
-void ast_free(ASTNode *node)
-{
+// recursively frees the entire AST subtree
+void ast_free(ASTNode *node) {
     if (node == NULL) {
         return;
     }
 
-    //Free all child subtrees first
+    // Free all child subtrees first
     for (size_t i = 0; i < node->children_count; i++) {
         ast_free(node->children[i]);
     }

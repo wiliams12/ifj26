@@ -1,3 +1,6 @@
 src/main
 src/scanner
 src/stack
+output.txt
+scanner_build
+scanner_test_build

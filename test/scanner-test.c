@@ -122,8 +122,8 @@ const char *get_token_name(enum token_type type) {
         return "TOK_NOT_EQ";
     case TOK_DOT:
         return "TOK_DOT";
-    case TOK_STAR:
-        return "TOK_STAR";
+    case TOK_SEMICOLON:
+        return "TOK_SEMICOLON";
     case TOK_ANNOTATION:
         return "TOK_ANNOTATION";
     default:

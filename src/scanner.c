@@ -140,7 +140,7 @@ struct Token next_token(FILE *input) {
     // ---------------
 
     while (true) {
-        char current = fgetc(input);
+        int current = fgetc(input);
 
         if (!dedent_processed) {
             current_state = STATE_IN_WHITESPACE;
@@ -169,16 +169,18 @@ struct Token next_token(FILE *input) {
                 return return_value(value, stored, TOK_COLON, false);
             } else if (current == ',') {
                 return return_value(value, stored, TOK_COMMA, false);
+            } else if (current == ';') {
+                return return_value(value, stored, TOK_SEMICOLON, false);
+            } else if (current == '(') {
+                return return_value(value, stored, TOK_L_PARENTHESIS, false);
+            } else if (current == ')') {
+                return return_value(value, stored, TOK_R_PARENTHESIS, false);
             }
             // ---------------------------
             else if (isalpha(current) || current == '_') {
                 current_state = STATE_IN_IDENTIFIER;
             } else if (isdigit(current)) {
                 current_state = STATE_IN_NUMBER;
-            } else if (current == '(') {
-                return return_value(value, stored, TOK_L_PARENTHESIS, false);
-            } else if (current == ')') {
-                return return_value(value, stored, TOK_R_PARENTHESIS, false);
             } else if (current == '"') {
                 current_state = STATE_IN_STRING;
                 continue;
@@ -594,5 +596,3 @@ struct Token next_token(FILE *input) {
         }
     }
 }
-
-// TODO: Do further tests

@@ -15,6 +15,7 @@ enum token_type {
     TOK_L_PARENTHESIS,
     TOK_R_PARENTHESIS,
     TOK_COLON,
+    TOK_SEMICOLON,
     TOK_COMMA,
     TOK_INDENT,
     TOK_DEDENT,

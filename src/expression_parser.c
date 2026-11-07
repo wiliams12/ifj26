@@ -3,6 +3,7 @@
 
 #include "error.h"
 #include "expression_parser.h"
+#include "ast.h"
 
 // Operator precedence levels.
 // Higher value means higher precedence.
@@ -71,23 +72,39 @@ static ErrorCode parse_term(Parser *parser, ASTNode **node) {
         return ERR_NONE;
     }
 
-    // "()"
+        // "()" or expression in parentheses
     if (parser_check(parser, TOK_L_PARENTHESIS)) {
         err = parser_advance(parser);
         if (err != ERR_NONE)
             return err;
 
-        // parse the expression inside parentheses
+        //empty parentheses represent Unit literal
+        if (parser_check(parser, TOK_R_PARENTHESIS)) {
+            term = ast_create(AST_LITERAL, NULL);
+            if (term == NULL)
+                return ERR_INTERNAL;
+
+            err = parser_advance(parser);
+            if (err != ERR_NONE) {
+                ast_free(term);
+                return err;
+            }
+
+            *node = term;
+            return ERR_NONE;
+        }
+
+        //parse expression inside parentheses
         err = parse_expression(parser, &term);
         if (err != ERR_NONE)
             goto cleanup;
 
-        // expect closing parenthesis
+        //expect closing parenthesis
         err = parser_expect(parser, TOK_R_PARENTHESIS);
         if (err != ERR_NONE)
             goto cleanup;
 
-        // parentheses do not create an AST node
+        //parentheses do not create an AST node
         *node = term;
         return ERR_NONE;
     }

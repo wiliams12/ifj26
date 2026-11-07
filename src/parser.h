@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include "scanner.h"
 #include "error.h"
+#include "ast.h"
 
 
 typedef struct {
@@ -26,8 +27,8 @@ bool parser_check(const Parser *parser, enum token_type type);
 bool parser_match(Parser *parser, enum token_type type);
 ErrorCode parser_expect(Parser *parser, enum token_type type);
 
-ErrorCode parse_program(Parser *parser);
-static ErrorCode parse_import(Parser *parser);
+ErrorCode parse_program(Parser *parser, ASTNode **root);
+
 
 
 #endif

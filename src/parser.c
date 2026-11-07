@@ -2,9 +2,14 @@
 
 #include "parser.h"
 #include "error.h"
+#include "parser.h"
+#include "ast.h"
 #include "expression_parser.h"
 #include <stdlib.h>
 #include <string.h>
+
+
+#include <stdio.h>
 
 // Internal helper functions for parser (ot encapsulated functions)
 static ErrorCode parse_function(Parser *parser, ASTNode **node, bool *is_main);
@@ -15,6 +20,7 @@ static ErrorCode parse_parameter(Parser *parser, ASTNode **node);
 static ErrorCode parse_parameter_list(Parser *parser, ASTNode **node);
 static ErrorCode parse_block(Parser *parser, ASTNode **node);
 static ErrorCode parse_statement(Parser *parser, ASTNode **node);
+static ErrorCode parse_import(Parser *parser); 
 
 // internal helper functions for statement parsing
 static ErrorCode parse_variable_declaration(Parser *parser, ASTNode **node);
@@ -598,6 +604,7 @@ static ErrorCode parse_block(Parser *parser, ASTNode **node) {
     ErrorCode err;
     ASTNode *block = NULL;
     ASTNode *statement = NULL;
+    bool compound_statement;
 
     if (parser == NULL || node == NULL)
         return ERR_INTERNAL;
@@ -616,7 +623,7 @@ static ErrorCode parse_block(Parser *parser, ASTNode **node) {
     if (err != ERR_NONE)
         goto cleanup;
 
-    // parse statements until the block ends.
+    //parse statements until the block ends
     while (!parser_check(parser, TOK_DEDENT)) {
 
         if (parser_check(parser, TOK_EOF)) {
@@ -632,19 +639,22 @@ static ErrorCode parse_block(Parser *parser, ASTNode **node) {
             continue;
         }
 
-        // parse a statement
+        //parse a statement
         err = parse_statement(parser, &statement);
         if (err != ERR_NONE)
             goto cleanup;
 
-        // move ownership of statement to a block
+        compound_statement =
+            statement->type == AST_IF || statement->type == AST_WHILE;
+
+        //move ownership of statement to a block
         err = ast_add_child(block, statement);
         if (err != ERR_NONE)
             goto cleanup;
 
         statement = NULL;
 
-        // separation of statements check and dedent check
+        //separation of statements check and dedent check
         if (parser_check(parser, TOK_DEDENT))
             break;
 
@@ -655,7 +665,7 @@ static ErrorCode parse_block(Parser *parser, ASTNode **node) {
             if (err != ERR_NONE)
                 goto cleanup;
 
-        } else {
+        } else if (!compound_statement) {
             err = ERR_SYNTAX;
             goto cleanup;
         }
@@ -666,7 +676,7 @@ static ErrorCode parse_block(Parser *parser, ASTNode **node) {
         goto cleanup;
     }
 
-    // consuming dedent
+    //consuming dedent
     err = parser_expect(parser, TOK_DEDENT);
     if (err != ERR_NONE)
         goto cleanup;
@@ -958,6 +968,7 @@ static ErrorCode parse_function_call(Parser *parser, ASTNode **node) {
                 }
 
                 argument = ast_create(AST_LITERAL, parser->current_token.value);
+
             } else if (parser_check(parser, TOK_IDENTIFIER)) {
                 if (parser->current_token.value == NULL) {
                     err = ERR_INTERNAL;
@@ -966,6 +977,51 @@ static ErrorCode parse_function_call(Parser *parser, ASTNode **node) {
 
                 argument =
                     ast_create(AST_IDENTIFIER, parser->current_token.value);
+
+            } else if (parser_check(parser, TOK_L_PARENTHESIS)) {
+                const struct Token *lookahead = parser_peek(parser);
+
+                if (lookahead == NULL) {
+                    err = ERR_INTERNAL;
+                    goto cleanup;
+                }
+
+                if (lookahead->type != TOK_R_PARENTHESIS) {
+                    err = ERR_SYNTAX;
+                    goto cleanup;
+                }
+
+                argument = ast_create(AST_LITERAL, "()");
+
+                if (argument == NULL) {
+                    err = ERR_INTERNAL;
+                    goto cleanup;
+                }
+
+                err = parser_advance(parser);
+                if (err != ERR_NONE)
+                    goto cleanup;
+
+                err = parser_advance(parser);
+                if (err != ERR_NONE)
+                    goto cleanup;
+
+                err = ast_add_child(argument_list, argument);
+                if (err != ERR_NONE)
+                    goto cleanup;
+
+                argument = NULL;
+
+                if (parser_check(parser, TOK_COMMA)) {
+                    err = parser_advance(parser);
+                    if (err != ERR_NONE)
+                        goto cleanup;
+
+                    continue;
+                }
+
+                break;
+
             } else {
                 err = ERR_SYNTAX;
                 goto cleanup;
@@ -1110,8 +1166,8 @@ static ErrorCode parse_if(Parser *parser, ASTNode **node) {
     if (err != ERR_NONE)
         goto cleanup;
 
-    // parse expression ends before then because thats not part of the
-    // expression
+    //* parse expression ends before then because thats not part of the*
+    //* expression*
     err = parse_expression(parser, &condition);
     if (err != ERR_NONE)
         goto cleanup;
@@ -1123,8 +1179,7 @@ static ErrorCode parse_if(Parser *parser, ASTNode **node) {
     condition = NULL;
 
     err = parser_expect(parser, TOK_KW_THEN);
-    if (err != ERR_NONE)
-        goto cleanup;
+    if (err != ERR_NONE) goto cleanup;
 
     err = parse_block(parser, &then_block);
     if (err != ERR_NONE)
@@ -1136,12 +1191,13 @@ static ErrorCode parse_if(Parser *parser, ASTNode **node) {
 
     then_block = NULL;
 
-    // there must be else after if
+
+    //* there must be else after if*
     err = parser_expect(parser, TOK_KW_ELSE);
     if (err != ERR_NONE)
         goto cleanup;
 
-    // second block
+    //* second block*
     err = parse_block(parser, &else_block);
     if (err != ERR_NONE)
         goto cleanup;
@@ -1187,8 +1243,10 @@ static ErrorCode parse_while(Parser *parser, ASTNode **node) {
     if (err != ERR_NONE)
         goto cleanup;
 
-    // process condition
+
+    //* process condition*
     err = parse_expression(parser, &condition);
+
     if (err != ERR_NONE)
         goto cleanup;
 

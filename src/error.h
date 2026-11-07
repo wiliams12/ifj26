@@ -1,5 +1,5 @@
-//Hana Vymazalová - xvymazh00
-//error.h - error codes and a simple error exit function
+// Hana Vymazalová - xvymazh00
+// error.h - error codes and a simple error exit function
 
 #ifndef ERROR_H
 #define ERROR_H
@@ -26,11 +26,11 @@ typedef enum {
 
 /* USAGE (arguments explanation):
 mssg = write your error message, for example Missing syntax
-code = in error.h find the corresponding error code, for the example above its err_SYNTAX
-line = on which line the error occurs */
+code = in error.h find the corresponding error code, for the example above its
+err_SYNTAX line = on which line the error occurs */
 
-//static inline allows using error.h without error.c 
-static inline void error_exit (const char *mssg, ErrorCode code, int line){
+// static inline allows using error.h without error.c
+static inline void error_exit(const char *mssg, ErrorCode code, int line) {
     fprintf(stderr, "%s, error code %d, line %d.\n", mssg, code, line);
     exit(code);
 }

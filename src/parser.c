@@ -1004,5 +1004,70 @@ cleanup:
 
 
 
+static ErrorCode parse_return(Parser *parser, ASTNode **node)
+{
+    ErrorCode err;
+    ASTNode *return_node = NULL;
+    ASTNode *return_value = NULL;
 
+    if (parser == NULL || node == NULL)
+        return ERR_INTERNAL;
+
+    *node = NULL;
+
+    if (!parser_check(parser, TOK_KW_RETURN))
+        return ERR_SYNTAX;
+
+    return_node = ast_create(AST_RETURN, NULL);
+    if (return_node == NULL)
+        return ERR_INTERNAL;
+
+
+    err = parser_advance(parser);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    //checking for symbol after return
+    if (parser_check(parser, TOK_NEWLINE) || parser_check(parser, TOK_TERMINATOR) || parser_check(parser, TOK_DEDENT) ||
+        parser_check(parser, TOK_EOF)) {
+
+        *node = return_node;
+        return ERR_NONE;
+    }
+
+    if (parser_check(parser, TOK_IDENTIFIER)) {
+        const struct Token *lookahead = parser_peek(parser);
+
+        if (lookahead == NULL) {
+            err = ERR_INTERNAL;
+            goto cleanup;
+        }
+
+        if (lookahead->type == TOK_L_PARENTHESIS) {
+            err = parse_function_call(parser, &return_value);
+        } else {
+            err = parse_expression(parser, &return_value);
+        }
+    } else {
+        err = parse_expression(parser, &return_value);
+    }
+
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    err = ast_add_child(return_node, return_value);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    return_value = NULL;
+
+    *node = return_node;
+    return ERR_NONE;
+
+cleanup:
+    ast_free(return_node);
+    ast_free(return_value);
+
+    return err;
+}
 

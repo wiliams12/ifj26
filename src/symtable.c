@@ -118,6 +118,13 @@ void delete_params(param_t *p) {
 	free(p);
 }
 
+void destroy_param_group(param_group_t* g) {
+	if(g == NULL) return;
+	delete_params(g->params);
+	destroy_param_group(g->next);
+	free(g);
+}
+
 void destroy_internals(node_t *node) {
 	if(node == NULL) {
 		return;
@@ -127,8 +134,11 @@ void destroy_internals(node_t *node) {
 	}
 	if(node->type == FUNCTION) {
 		data_func_t *data = (data_func_t *)(node->data);
-		delete_params(data->params);
+		destroy_param_group(data->param_groups);
 		free(data);
+		if(data->label != NULL) {
+			free(data->label);
+		}
 	}
 	if(node->type == VARIABLE) {
 		free(node->data);
@@ -196,5 +206,98 @@ node_t* scope_stack_search(scope_stack_t *stack, char *key) {
 	}
 	return node;
 }
+
+symtab_t init_builtin_func(symtab_t global_tab) {
+	// print(value: Any): Unit
+    data_func_t *f_print = create_function(TYPE_UNIT);
+    param_group_t *g_print = add_param_group(f_print);
+    add_param_to_group(g_print, "value", TYPE_ANY);
+    f_print->is_builtin = true;
+    f_print->is_defined = true;
+    global_tab = insert_func(global_tab, "print", f_print);
+
+    // readLine(): String
+    data_func_t *f_readLine = create_function(TYPE_STRING);
+    add_param_group(f_readLine); // 1 prázdny zoznam parametrov ()
+    f_readLine->is_builtin = true;
+    f_readLine->is_defined = true;
+    global_tab = insert_func(global_tab, "readLine", f_readLine);
+
+    // readInt(): Int
+    data_func_t *f_readInt = create_function(TYPE_INT);
+    add_param_group(f_readInt);
+    f_readInt->is_builtin = true;
+    f_readInt->is_defined = true;
+    global_tab = insert_func(global_tab, "readInt", f_readInt);
+
+    // readDouble(): Double
+    data_func_t *f_readDouble = create_function(TYPE_DOUBLE);
+    add_param_group(f_readDouble);
+    f_readDouble->is_builtin = true;
+    f_readDouble->is_defined = true;
+    global_tab = insert_func(global_tab, "readDouble", f_readDouble);
+
+    // readBoolean(): Boolean (Rozšírenie BOOLTHEN)
+    data_func_t *f_readBoolean = create_function(TYPE_BOOL);
+    add_param_group(f_readBoolean);
+    f_readBoolean->is_builtin = true;
+    f_readBoolean->is_defined = true;
+    global_tab = insert_func(global_tab, "readBoolean", f_readBoolean);
+
+    // toStr(value: Any): String
+    data_func_t *f_toStr = create_function(TYPE_STRING);
+    param_group_t *g_toStr = add_param_group(f_toStr);
+    add_param_to_group(g_toStr, "value", TYPE_ANY);
+    f_toStr->is_builtin = true;
+    f_toStr->is_defined = true;
+    global_tab = insert_func(global_tab, "toStr", f_toStr);
+
+    // toInt(value: Double): Int
+    data_func_t *f_toInt = create_function(TYPE_INT);
+    param_group_t *g_toInt = add_param_group(f_toInt);
+    add_param_to_group(g_toInt, "value", TYPE_DOUBLE);
+    f_toInt->is_builtin = true;
+    f_toInt->is_defined = true;
+    global_tab = insert_func(global_tab, "toInt", f_toInt);
+
+    // strLength(value: String): Int
+    data_func_t *f_strLength = create_function(TYPE_INT);
+    param_group_t *g_strLength = add_param_group(f_strLength);
+    add_param_to_group(g_strLength, "value", TYPE_STRING);
+    f_strLength->is_builtin = true;
+    f_strLength->is_defined = true;
+    global_tab = insert_func(global_tab, "strLength", f_strLength);
+
+    // subStr(value: String, start: Int, end: Int): String
+    data_func_t *f_subStr = create_function(TYPE_STRING);
+    param_group_t *g_subStr = add_param_group(f_subStr);
+    add_param_to_group(g_subStr, "value", TYPE_STRING);
+    add_param_to_group(g_subStr, "start", TYPE_INT);
+    add_param_to_group(g_subStr, "end", TYPE_INT);
+    f_subStr->is_builtin = true;
+    f_subStr->is_defined = true;
+    global_tab = insert_func(global_tab, "subStr", f_subStr);
+
+    // ord(value: String, index: Int): Int
+    data_func_t *f_ord = create_function(TYPE_INT);
+    param_group_t *g_ord = add_param_group(f_ord);
+    add_param_to_group(g_ord, "value", TYPE_STRING);
+    add_param_to_group(g_ord, "index", TYPE_INT);
+    f_ord->is_builtin = true;
+    f_ord->is_defined = true;
+    global_tab = insert_func(global_tab, "ord", f_ord);
+
+    // chr(code: Int): String
+    data_func_t *f_chr = create_function(TYPE_STRING);
+    param_group_t *g_chr = add_param_group(f_chr);
+    add_param_to_group(g_chr, "code", TYPE_INT);
+    f_chr->is_builtin = true;
+    f_chr->is_defined = true;
+    global_tab = insert_func(global_tab, "chr", f_chr);
+
+    return global_tab;
+}
+
+
 
 

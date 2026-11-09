@@ -3,6 +3,7 @@
 
 #include "symtable.h"
 #include "bst.h"
+#include "error.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,21 +13,25 @@
 data_func_t* create_function(var_type return_type) {
 	data_func_t *new = malloc(sizeof(data_func_t));
 	if(new == NULL) {
-		exit(1); //ALLOCATION ERROR
+		error_exit("Allocation error", ERR_INTERNAL, 16);
 	}
 	new->return_type = return_type;
 	new->param_num = 0;
 	new->params = NULL;
 	new->is_defined = false;
+	new->is_main = false;
 	return new;
 }
 
 param_t* create_param(char *name, var_type type) {
 	param_t *new = malloc(sizeof(param_t));
 	if(new == NULL) {
-		exit(1); //ALLOCATION ERROR
+		error_exit("Allocation error", ERR_INTERNAL, 28);
 	}
 	new->name = strdup(name);
+	if(new->name == NULL) {
+		error_exit("Strdup error", ERR_INTERNAL, 32);
+	}
 	new->type = type;
 	new->next = NULL;
 	return new;
@@ -49,7 +54,7 @@ void add_param(data_func_t* f, char *name, var_type type) {
 data_var_t* create_variable(var_type type, int scope, bool is_modifiable, bool is_init) {
 	data_var_t* new = malloc(sizeof(data_var_t));
 	if(new == NULL) {
-		exit(1); //ALLOCATION ERROR
+		error_exit("Allocation error", ERR_INTERNAL, 57);
 	}
 	new->type = type;
 	new->scope = scope;
@@ -113,7 +118,7 @@ void scope_stack_init(scope_stack_t *stack) {
 void scope_stack_push(scope_stack_t *stack, symtab_t tab) {
 	scope_stack_item_t *new = malloc(sizeof(scope_stack_item_t));
 	if(new == NULL) {
-		exit(99);
+		error_exit("Allocation error", ERR_INTERNAL, 120);
 	}
 	new->next = stack->top;
 	new->table = tab;

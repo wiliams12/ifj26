@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "bst.h"
+#include "error.h"
 
 
 int max(int a, int b) {
@@ -54,10 +55,12 @@ node_t* rotate_right(node_t *x) {
 node_t* create_node(char *key, symbol_type type, void *data) {
 	node_t *node = malloc(sizeof(node_t));
 	if(node==NULL) {
-		//malloc fail
-		exit(1);
+		error_exit("Allocation error", ERR_INTERNAL, 58);
 	}
 	node->key = strdup(key);
+	if(node->key == NULL) {
+		error_exit("Strdup error", ERR_INTERNAL, 62);
+	}
 	node->data = data;
 	node->type = type;
 	node->left = NULL;
@@ -66,7 +69,15 @@ node_t* create_node(char *key, symbol_type type, void *data) {
 	return node;
 }
 
+
+/* Declaration of a function used to destroy the data pointer in node
+ * Because of the variability of the data, this function will be further
+ * defined in the symtable implementation */
+
 void destroy_internals(node_t *node);
+
+
+
 
 node_t* bst_insert(node_t *tree, char *key, symbol_type t, void *data) {
 	if(tree==NULL) {
@@ -128,6 +139,5 @@ void bst_destroy(node_t *tree) {
 	bst_destroy(tree->right);
 	free(tree->key);
 	destroy_internals(tree);
-	//TODO destroy data
 	free(tree);
 }

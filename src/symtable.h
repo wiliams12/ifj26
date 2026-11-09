@@ -30,6 +30,7 @@ typedef struct data_function {
 	int param_num;
 	var_type return_type;
 	bool is_defined;
+	bool is_main;
 	//TODO find out if other bools are necessary [is_main, is_built_in...]
 } data_func_t;
 

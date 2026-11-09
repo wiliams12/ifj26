@@ -113,12 +113,12 @@ const enum token_type keyword_types[KEYWORDS_LENGTH] = {
 
 static IntStack indent_stack;
 
-void scanner_init() {
+void scanner_init(void) {
     stack_init(&indent_stack, 10);
     stack_push(&indent_stack, 0);
 }
 
-void scanner_free() {
+void scanner_free(void) {
     stack_free(&indent_stack);
 }
 

@@ -16,10 +16,12 @@ data_func_t* create_function(var_type return_type) {
 		error_exit("Allocation error", ERR_INTERNAL, 16);
 	}
 	new->return_type = return_type;
-	new->param_num = 0;
-	new->params = NULL;
+	new->param_groups_num = 0;
+	new->param_groups = NULL;
 	new->is_defined = false;
 	new->is_main = false;
+	new->is_builtin = false;
+	new->label = NULL;
 	return new;
 }
 
@@ -37,18 +39,44 @@ param_t* create_param(char *name, var_type type) {
 	return new;
 }
 
-void add_param(data_func_t* f, char *name, var_type type) {
-	if(f->params == NULL) {
-		f->params = create_param(name, type);
-		f->param_num++;
+void add_param_to_group(param_group_t *g, char *name, var_type type) {
+	if(g == NULL) return;
+	if(g->params == NULL) {
+		g->params = create_param(name, type);
+		g->param_num++;
 		return;
 	}
-	param_t *tmp = f->params;
+	param_t *tmp = g->params;
 	while(tmp->next != NULL) {
 		tmp = tmp->next;
 	}
 	tmp->next = create_param(name, type);
-	f->param_num++;
+	g->param_num++;
+}
+
+param_group_t* add_param_group(data_func_t *f) {
+	if(f == NULL) return NULL;
+	param_group_t *new = malloc(sizeof(param_group_t));
+	if(new == NULL) {
+		error_exit("Allocation error", ERR_INTERNAL, __LINE__);
+	}
+
+	new->next = NULL;
+	new->param_num = 0;
+	new->params = NULL;
+	
+	if(f->param_groups == NULL) {
+		f->param_groups = new;
+	}
+	else {
+		param_group_t *tmp = f->param_groups;
+		while(tmp->next != NULL) {
+			tmp = tmp->next;
+		}
+		tmp->next = new;
+	}
+	f->param_groups_num++;
+	return new; 
 }
 
 data_var_t* create_variable(var_type type, int scope, bool is_modifiable, bool is_init) {

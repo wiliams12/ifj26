@@ -9,12 +9,15 @@
 #include "bst.h"
 #include <stdbool.h>
 
+
+//Types of variables
 typedef enum {
 	TYPE_INT,
 	TYPE_DOUBLE,
 	TYPE_STRING,
 	TYPE_BOOL,
-	TYPE_UNIT
+	TYPE_UNIT,
+	TYPE_ANY
 } var_type;
 
 typedef struct param {
@@ -23,15 +26,22 @@ typedef struct param {
 	struct param *next;
 } param_t;
 
+typedef struct param_group {
+	param_t *params;
+	int param_num;
+	struct param_group *next;
+} param_group_t;
+
 typedef node_t* symtab_t;
 
 typedef struct data_function {
-	param_t *params;
-	int param_num;
+	param_group_t *param_groups;
+	int param_groups_num;
 	var_type return_type;
 	bool is_defined;
 	bool is_main;
-	//TODO find out if other bools are necessary [is_main, is_built_in...]
+	bool is_builtin;
+	char *label;
 } data_func_t;
 
 typedef struct {
@@ -39,6 +49,7 @@ typedef struct {
 	int scope;
 	bool is_modifiable;
 	bool is_init;
+
 	//TODO find out if other bools are necessary
 } data_var_t;
 
@@ -54,7 +65,8 @@ typedef struct scope_stack {
 
 
 data_func_t* create_function(var_type return_type);
-void add_param(data_func_t* f, char *name, var_type type);
+void add_param_to_group(param_group_t* g, char *name, var_type type);
+param_group_t* add_param_group(data_func_t *f);
 data_var_t* create_variable(var_type type, int scope, bool is_modifiable, bool is_init);
 symtab_t insert_func(symtab_t symtab, char *name, data_func_t *data);
 symtab_t insert_var(symtab_t symtab, char *name, data_var_t *data);

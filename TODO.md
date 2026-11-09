@@ -5,4 +5,5 @@
 - [ ] Create a propper README.md
 
 - [ ] write the main.c file so the code can be tested (This needs to include the input interface -- listening for stdin)
+- [ ] Blokové schéma do dokumentace
 

@@ -126,6 +126,7 @@ void scope_stack_push(scope_stack_t *stack, symtab_t tab) {
 }
 
 bool scope_stack_is_empty(scope_stack_t *stack) {
+	if(stack == NULL) return true;
 	if(stack->top == NULL) return true;
 	return false;
 }

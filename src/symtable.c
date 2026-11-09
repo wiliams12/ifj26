@@ -13,7 +13,7 @@
 data_func_t* create_function(var_type return_type) {
 	data_func_t *new = malloc(sizeof(data_func_t));
 	if(new == NULL) {
-		error_exit("Allocation error", ERR_INTERNAL, 16);
+		error_exit("Allocation error", ERR_INTERNAL, __LINE__);
 	}
 	new->return_type = return_type;
 	new->param_groups_num = 0;
@@ -28,11 +28,11 @@ data_func_t* create_function(var_type return_type) {
 param_t* create_param(char *name, var_type type) {
 	param_t *new = malloc(sizeof(param_t));
 	if(new == NULL) {
-		error_exit("Allocation error", ERR_INTERNAL, 28);
+		error_exit("Allocation error", ERR_INTERNAL, __LINE__);
 	}
 	new->name = strdup(name);
 	if(new->name == NULL) {
-		error_exit("Strdup error", ERR_INTERNAL, 32);
+		error_exit("Strdup error", ERR_INTERNAL, __LINE__);
 	}
 	new->type = type;
 	new->next = NULL;
@@ -82,7 +82,7 @@ param_group_t* add_param_group(data_func_t *f) {
 data_var_t* create_variable(var_type type, int scope, bool is_modifiable, bool is_init) {
 	data_var_t* new = malloc(sizeof(data_var_t));
 	if(new == NULL) {
-		error_exit("Allocation error", ERR_INTERNAL, 57);
+		error_exit("Allocation error", ERR_INTERNAL, __LINE__);
 	}
 	new->type = type;
 	new->scope = scope;
@@ -135,10 +135,10 @@ void destroy_internals(node_t *node) {
 	if(node->type == FUNCTION) {
 		data_func_t *data = (data_func_t *)(node->data);
 		destroy_param_group(data->param_groups);
-		free(data);
 		if(data->label != NULL) {
 			free(data->label);
 		}
+		free(data);
 	}
 	if(node->type == VARIABLE) {
 		free(node->data);
@@ -150,13 +150,15 @@ void destroy_symt(symtab_t t) {
 }
 
 void scope_stack_init(scope_stack_t *stack) {
+	if(stack == NULL) return;
 	stack->top = NULL;
 }
 
 void scope_stack_push(scope_stack_t *stack, symtab_t tab) {
+	if(stack == NULL) return;
 	scope_stack_item_t *new = malloc(sizeof(scope_stack_item_t));
 	if(new == NULL) {
-		error_exit("Allocation error", ERR_INTERNAL, 120);
+		error_exit("Allocation error", ERR_INTERNAL, __LINE__);
 	}
 	new->next = stack->top;
 	new->table = tab;

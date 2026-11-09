@@ -55,11 +55,11 @@ node_t* rotate_right(node_t *x) {
 node_t* create_node(char *key, symbol_type type, void *data) {
 	node_t *node = malloc(sizeof(node_t));
 	if(node==NULL) {
-		error_exit("Allocation error", ERR_INTERNAL, 58);
+		error_exit("Allocation error", ERR_INTERNAL, __LINE__);
 	}
 	node->key = strdup(key);
 	if(node->key == NULL) {
-		error_exit("Strdup error", ERR_INTERNAL, 62);
+		error_exit("Strdup error", ERR_INTERNAL, __LINE__);
 	}
 	node->data = data;
 	node->type = type;

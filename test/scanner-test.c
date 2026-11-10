@@ -22,10 +22,6 @@ const char *get_token_name(enum token_type type) {
     switch (type) {
     case TOK_IDENTIFIER:
         return "TOK_IDENTIFIER";
-    case TOK_DATA_TYPE:
-        return "TOK_DATA_TYPE";
-    case TOK_KEYWORD:
-        return "TOK_KEYWORD";
     case TOK_LITERAL:
         return "TOK_LITERAL";
     case TOK_L_PARENTHESIS:
@@ -42,8 +38,6 @@ const char *get_token_name(enum token_type type) {
         return "TOK_DEDENT";
     case TOK_OPERATOR:
         return "TOK_OPERATOR";
-    case TOK_TERMINATOR:
-        return "TOK_TERMINATOR";
     case TOK_ASSIGNMENT:
         return "TOK_ASSIGNMENT";
     case TOK_EOF:

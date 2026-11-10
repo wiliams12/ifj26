@@ -18,6 +18,7 @@ well
 #include <stdlib.h>
 #include <string.h>
 
+#include "error.h"
 #include "scanner.h"
 #include "stack.h"
 
@@ -53,8 +54,7 @@ void store_value(char current, int *capacity, int *stored, char **value) {
         char *temp = realloc(*value, *capacity * sizeof(char));
         if (temp == NULL) {
             free(*value);
-            fprintf(stderr, "Internal error: Out of memory\n");
-            exit(99);
+            error_exit("Internal error: Out of memory", ERR_INTERNAL, __LINE__);
         }
         *value = temp;
     }
@@ -195,8 +195,8 @@ struct Token next_token(FILE *input) {
             } else if (current == ' ') {
                 continue;
             } else {
-                fprintf(stderr, "Lexical error: Unexpected character.\n");
-                exit(1);
+                error_exit("Lexical error: Unexpected character", ERR_LEX,
+                           __LINE__);
             }
 
             store_value(current, &capacity, &stored, &value);
@@ -251,12 +251,12 @@ struct Token next_token(FILE *input) {
                 return return_value(value, stored, TOK_LESS, false);
             case '!':
                 // '!' alone is not supported
-                fprintf(stderr, "Lexical error: Unexpected character.\n");
-                exit(1);
+                error_exit("Lexical error: Unexpected character", ERR_LEX,
+                           __LINE__);
             default:
                 // this should never execute
-                fprintf(stderr, "Internal error: unexpected state reached.\n");
-                exit(99);
+                error_exit("Internal error: unexpected state reached",
+                           ERR_INTERNAL, __LINE__);
             }
             break;
 
@@ -266,16 +266,15 @@ struct Token next_token(FILE *input) {
                 continue;
             } else if (current == '_') {
                 if (value[stored - 1] == '_') {
-                    fprintf(stderr,
-                            "Lexical error: Consecutive underscores.\n");
-                    exit(1);
+                    error_exit("Lexical error: Consecutive underscores",
+                               ERR_LEX, __LINE__);
                 }
                 store_value(current, &capacity, &stored, &value);
                 continue;
             } else {
                 if (value[stored - 1] == '_') {
-                    fprintf(stderr, "Lexical error: Unexpected character.\n");
-                    exit(1);
+                    error_exit("Lexical error: Unexpected character", ERR_LEX,
+                               __LINE__);
                 }
 
                 if (current == '.') {
@@ -306,9 +305,9 @@ struct Token next_token(FILE *input) {
                 continue;
             } else if (current == '_') {
                 if (!isdigit(value[stored - 1])) {
-                    fprintf(stderr, "Lexical error: Underscore in exponent "
-                                    "must follow a digit.\n");
-                    exit(1);
+                    error_exit("Lexical error: Underscore in exponent must "
+                               "follow a digit",
+                               ERR_LEX, __LINE__);
                 }
                 store_value(current, &capacity, &stored, &value);
                 continue;
@@ -318,9 +317,9 @@ struct Token next_token(FILE *input) {
                 continue;
             } else {
                 if (!isdigit(value[stored - 1])) {
-                    fprintf(stderr, "Lexical error: Exponent must contain and "
-                                    "end with a digit.\n");
-                    exit(1);
+                    error_exit("Lexical error: Exponent must contain and end "
+                               "with a digit",
+                               ERR_LEX, __LINE__);
                 }
 
                 if (current == 'd' || current == 'D') {
@@ -350,22 +349,21 @@ struct Token next_token(FILE *input) {
                 continue;
             } else if (current == '_') {
                 if (value[stored - 1] == '.') {
-                    fprintf(stderr, "Lexical error: Underscore cannot "
-                                    "immediately follow a decimal point.\n");
-                    exit(1);
+                    error_exit("Lexical error: Underscore cannot immediately "
+                               "follow a decimal point",
+                               ERR_LEX, __LINE__);
                 }
                 if (value[stored - 1] == '_') {
-                    fprintf(stderr,
-                            "Lexical error: Consecutive underscores.\n");
-                    exit(1);
+                    error_exit("Lexical error: Consecutive underscores",
+                               ERR_LEX, __LINE__);
                 }
 
                 store_value(current, &capacity, &stored, &value);
                 continue;
             } else {
                 if (value[stored - 1] == '_' || value[stored - 1] == '.') {
-                    fprintf(stderr, "Lexical error: Unexpected character.\n");
-                    exit(1);
+                    error_exit("Lexical error: Unexpected character", ERR_LEX,
+                               __LINE__);
                 }
 
                 if (current == 'e' || current == 'E') {
@@ -421,8 +419,8 @@ struct Token next_token(FILE *input) {
             */
 
             if (current == '\t') {
-                fprintf(stderr, "Lexical error 1: Tab used for indentation.\n");
-                exit(1);
+                error_exit("Lexical error: Tab used for indentation", ERR_LEX,
+                           __LINE__);
             }
 
             if (current == ' ') {
@@ -479,8 +477,8 @@ struct Token next_token(FILE *input) {
                         ungetc(current, input);
                         return return_value(value, stored, TOK_DEDENT, false);
                     } else {
-                        fprintf(stderr, "Lexical error: Invalid indexing.\n");
-                        exit(1);
+                        error_exit("Lexical error: Invalid indexing", ERR_LEX,
+                                   __LINE__);
                     }
                 }
             }
@@ -501,9 +499,9 @@ struct Token next_token(FILE *input) {
             }
         case STATE_IN_COMMENT_MULTILINE:
             if (current == EOF) {
-                fprintf(stderr, "Lexical error: Multiline comment has not been "
-                                "enclosed.\n");
-                exit(1);
+                error_exit(
+                    "Lexical error: Multiline comment has not been enclosed",
+                    ERR_LEX, __LINE__);
             }
             if (current == '\n') {
                 newline_in_block_comment++;
@@ -516,9 +514,9 @@ struct Token next_token(FILE *input) {
             continue;
         case STATE_IN_COMMENT_OPEN:
             if (current == EOF) {
-                fprintf(stderr, "Lexical error: Multiline comment has not been "
-                                "enclosed.\n");
-                exit(1);
+                error_exit(
+                    "Lexical error: Multiline comment has not been enclosed",
+                    ERR_LEX, __LINE__);
             }
             if (current == '*') {
                 comment_level++;
@@ -530,9 +528,9 @@ struct Token next_token(FILE *input) {
             continue;
         case STATE_IN_COMMENT_CLOSE:
             if (current == EOF) {
-                fprintf(stderr, "Lexical error: Multiline comment has not been "
-                                "enclosed.\n");
-                exit(1);
+                error_exit(
+                    "Lexical error: Multiline comment has not been enclosed",
+                    ERR_LEX, __LINE__);
             }
             if (current == '/') {
                 comment_level--;
@@ -556,13 +554,12 @@ struct Token next_token(FILE *input) {
         case STATE_IN_STRING:
             //  regular
             if (current == EOF) {
-                fprintf(stderr,
-                        "Lexical error: String has not been enclosed.\n");
-                exit(1);
+                error_exit("Lexical error: String has not been enclosed",
+                           ERR_LEX, __LINE__);
             } else if (current == '\n') {
-                fprintf(stderr, "Lexical error: Newline character not "
-                                "supported in a string.\n");
-                exit(1);
+                error_exit("Lexical error: Newline character not supported in "
+                           "a string",
+                           ERR_LEX, __LINE__);
             } else if (current == '\\') {
                 current_state = STATE_IN_STRING_ESCAPE;
                 continue;
@@ -598,9 +595,8 @@ struct Token next_token(FILE *input) {
                 store_value('\t', &capacity, &stored, &value);
                 break;
             default:
-                fprintf(stderr,
-                        "Lexical error: Escape sequence not supported.\n");
-                exit(1);
+                error_exit("Lexical error: Escape sequence not supported",
+                           ERR_LEX, __LINE__);
             }
             current_state = STATE_IN_STRING;
             continue;
@@ -614,9 +610,9 @@ struct Token next_token(FILE *input) {
             }
         case STATE_IN_STRING_MULTILINE:
             if (current == EOF) {
-                fprintf(stderr, "Lexical error 1: Multiline string has not "
-                                "been enclosed.\n");
-                exit(1);
+                error_exit(
+                    "Lexical error: Multiline string has not been enclosed",
+                    ERR_LEX, __LINE__);
             } else if (current == '"') {
                 current_state = STATE_IN_MULTILINE_STRING_END;
                 continue;
@@ -627,9 +623,9 @@ struct Token next_token(FILE *input) {
 
         case STATE_IN_MULTILINE_STRING_END:
             if (current == EOF) {
-                fprintf(stderr, "Lexical error 1: Multiline string has not "
-                                "been enclosed.\n");
-                exit(1);
+                error_exit(
+                    "Lexical error: Multiline string has not been enclosed",
+                    ERR_LEX, __LINE__);
             } else if (current == '"') {
                 current_state = STATE_IN_MULTILINE_STRING_END_TERMINATE;
             } else {
@@ -641,9 +637,9 @@ struct Token next_token(FILE *input) {
 
         case STATE_IN_MULTILINE_STRING_END_TERMINATE:
             if (current == EOF) {
-                fprintf(stderr, "Lexical error 1: Multiline string has not "
-                                "been enclosed.\n");
-                exit(1);
+                error_exit(
+                    "Lexical error: Multiline string has not been enclosed",
+                    ERR_LEX, __LINE__);
             } else if (current == '"') {
                 return return_value(value, stored, TOK_LITERAL, true);
             } else {
@@ -655,8 +651,8 @@ struct Token next_token(FILE *input) {
             continue;
 
         default:
-            fprintf(stderr, "Internal error: Invalid state reached.\n");
-            exit(99);
+            error_exit("Internal error: Invalid state reached", ERR_INTERNAL,
+                       __LINE__);
         }
     }
 }

@@ -614,7 +614,7 @@ struct Token next_token(FILE *input) {
             }
         case STATE_IN_STRING_MULTILINE:
             if (current == EOF) {
-                fprintf(stderr, "Lexical error: Multiline string has not "
+                fprintf(stderr, "Lexical error 1: Multiline string has not "
                                 "been enclosed.\n");
                 exit(1);
             } else if (current == '"') {
@@ -624,8 +624,13 @@ struct Token next_token(FILE *input) {
 
             store_value(current, &capacity, &stored, &value);
             continue;
+
         case STATE_IN_MULTILINE_STRING_END:
-            if (current == '"') {
+            if (current == EOF) {
+                fprintf(stderr, "Lexical error 1: Multiline string has not "
+                                "been enclosed.\n");
+                exit(1);
+            } else if (current == '"') {
                 current_state = STATE_IN_MULTILINE_STRING_END_TERMINATE;
             } else {
                 store_value('"', &capacity, &stored, &value);
@@ -633,8 +638,13 @@ struct Token next_token(FILE *input) {
                 current_state = STATE_IN_STRING_MULTILINE;
             }
             continue;
+
         case STATE_IN_MULTILINE_STRING_END_TERMINATE:
-            if (current == '"') {
+            if (current == EOF) {
+                fprintf(stderr, "Lexical error 1: Multiline string has not "
+                                "been enclosed.\n");
+                exit(1);
+            } else if (current == '"') {
                 return return_value(value, stored, TOK_LITERAL, true);
             } else {
                 store_value('"', &capacity, &stored, &value);

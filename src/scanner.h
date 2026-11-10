@@ -9,8 +9,6 @@
 enum token_type {
     TOK_NEWLINE,
     TOK_IDENTIFIER,
-    TOK_DATA_TYPE,
-    TOK_KEYWORD,
     TOK_LITERAL,
     TOK_L_PARENTHESIS,
     TOK_R_PARENTHESIS,
@@ -20,7 +18,6 @@ enum token_type {
     TOK_INDENT,
     TOK_DEDENT,
     TOK_OPERATOR,
-    TOK_TERMINATOR,
     TOK_ASSIGNMENT,
     TOK_EOF,
     TOK_KW_DEF,

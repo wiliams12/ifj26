@@ -16,6 +16,7 @@
  */
 
 
+
 /**
  * @brief Allocates and initializes function metadata structure.
  * @param return_type Expected return type of the function.

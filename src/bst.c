@@ -14,6 +14,21 @@
  */
 
 
+/**
+ * @brief Duplicates the string given in argument.
+ * @param string Strign we want to duplicate.
+ * @return Duplicated string.
+ */
+char* strdup(const char *string) {
+	if(string == NULL) return NULL;
+	size_t len = strlen(string) + 1; /* String length plus \0 */
+	char *copy = malloc(len);
+	if(copy == NULL) return NULL;
+	memcpy(copy, string, len);
+	return copy;
+}
+
+
 
 /**
  * @brief Determines the maximum of two integer values.

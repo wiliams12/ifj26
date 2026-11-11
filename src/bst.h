@@ -36,6 +36,14 @@ typedef struct node {
 
 
 /**
+ * @brief Duplicates the string given in argument.
+ * @param string Strign we want to duplicate.
+ * @return Duplicated string.
+ */
+char* strdup(const char *string);
+
+
+/**
  * @brief Gets the height of a given AVL tree node.
  * @param n Pointer to target node.
  * @return Height of node (0 if node is NULL).

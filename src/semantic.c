@@ -11,7 +11,6 @@
 #include "ast.h"
 
 
-
 // TODO move the main check from parser here
 static void check_main (ASTNode *tree){
     int main_count = 0;
@@ -146,3 +145,114 @@ static ErrorCode collect_functions  (ASTNode *program){
 // TODO:
 // add type unknown to var_type in symtable.h
 // add PASS 2 -> checking each function block
+
+//2. block checking
+
+static ErrorCode block_check (ASTNode *block){
+
+    if (block == NULL || block->type != AST_BLOCK) {
+        error_exit("Block node error", ERR_OTHER, __LINE__);
+    }
+
+    for (size_t i = 0; i < block->children_count; i++){
+        ASTNode *statement = block->children[i];
+
+        switch (statement->type){
+            case AST_FUNCTION_CALL:
+            case AST_RETURN:
+                function_check(statement);
+                break;
+            
+            case AST_VAR_DECL:
+            case AST_ASSIGMENT:
+            case AST_EXPRESSION_STATEMENT:
+                statement_check(statement);
+                break;
+           
+            case AST_BINARY_OP:
+            case AST_UNARY_OP:
+            case AST_IDENTIFIER:
+            case AST_LITERAL:
+                expression_check(statement);
+                break;
+            
+            case AST_IF:
+            case AST_WHILE:
+            case AST_FOR:
+                cycle_check(statement);
+                break;
+
+            default:
+                error_exit("Unexpected statement in block", ERR_OTHER, __LINE__);
+        
+        }
+    
+    return ERR_NONE;
+    }
+}
+
+static ErrorCode function_check(ASTNode *block_child){
+    if (block_child == NULL) error_exit("Invalid statement node", ERR_OTHER, __LINE__);
+
+    if (block_child->children[i]->type == AST_FUNCTION_CALL){
+
+        ASTNode *called_function = block_child->children[i];
+        node_t *function_node = symtab_search(symtab, called_function->value);
+        data_func_t *function_node_data = (data_func_t *) function_node->data;
+
+        //does the function exist 
+        if (function_node == NULL && called_function->is_builtin == false){
+            error_exit ("Function doesn't exist", ERR_UNDEFINED, __LINE__);
+        }
+
+        //is function defined
+        if (!function_node_data->is_defined){
+            error_exit("Function is undefined", ERR_UNDEFINED, __LINE__);
+        }
+
+        //used parameters are in current scope
+        //TODO
+
+        //correct number of arguments lists compared to paramters lists
+        if (called_function->children_count != function_node_data->param_groups_num){ 
+            error_exit("Incorrect number of parameters lists", ERR_ARGUMENTS, __LINE__);
+        }
+
+        //corect type of arguments in each argument list
+        for (size_t a = 0; a < called_function->children_count; a++){ //go through arg lists
+
+            ASTNode *argument_list = called_function->children[a];
+
+            //check the number of arguments in this list
+            if (argument_list->children_count != function_data->param_groups[a].param_num) {
+                error_exit("Incorrect number of arguments in group", ERR_ARGUMENTS, __LINE__);
+            }
+
+            //check each argument
+            for (size_t p = 0; p < argument_list->children_count; p++){ 
+            
+                ASTNode *argument = argument_list->children[p];
+                
+                var_type argument_type;
+                expression_check(argument, &argument_type); //is the argument defined? in a correct scope? what does it return?
+                var_type parameter_type = function_data->param_groups[a].params[p].type;
+
+                if (argument_type != parameter_type) {
+                    error_exit("Incorrect argument type", ERR_ARGUMENTS, __LINE__);
+                }
+            }
+        }   
+
+    return ERR_NONE;
+    }
+
+    //TODO AST_RETURN
+
+}
+
+//TODO
+// functions declarations
+// EXPRESSION_CHECK
+// semantic.h
+// finish each group 
+// check its working for extentions

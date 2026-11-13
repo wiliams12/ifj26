@@ -452,6 +452,8 @@ static ErrorCode parse_type(Parser *parser, ASTNode **node) {
     *node = NULL;
 
     const char *type_name = get_type_name(parser->current_token.type);
+    if (parser->current_token.type == TOK_KW_BOOLEAN && (parser->current_token.value == NULL || strcmp(parser->current_token.value, "Boolean") != 0))
+    return ERR_SYNTAX;
 
     if (type_name == NULL)
         return ERR_SYNTAX;
@@ -728,9 +730,11 @@ static ErrorCode parse_statement(Parser *parser, ASTNode **node) {
         return parse_expression_statement(parser, node);
 
     case TOK_LITERAL:
+    case TOK_KW_BOOLEAN:
     case TOK_L_PARENTHESIS:
     case TOK_PLUS:
     case TOK_MINUS:
+    case TOK_NOT:
         return parse_expression_statement(parser, node);
 
     default:

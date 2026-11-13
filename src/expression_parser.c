@@ -1,5 +1,6 @@
 // Marco Suga - xsugama00
 #include <stdlib.h>
+#include <string.h>
 
 #include "error.h"
 #include "expression_parser.h"
@@ -7,17 +8,18 @@
 
 // Operator precedence levels.
 // Higher value means higher precedence.
-#define PREC_EQUALITY 1
-#define PREC_RELATIONAL 2
-#define PREC_ADDITIVE 3
-#define PREC_MULTIPLICATIVE 4
-#define PREC_UNARY 5
+#define PREC_OR 1
+#define PREC_AND 2
+#define PREC_EQUALITY 3
+#define PREC_RELATIONAL 4
+#define PREC_ADDITIVE 5
+#define PREC_MULTIPLICATIVE 6
+#define PREC_UNARY 7
 
 // Private function declarations
 static ErrorCode parse_term(Parser *parser, ASTNode **node);
 static ErrorCode parse_prefix(Parser *parser, ASTNode **node);
-static ErrorCode parse_expression_precedence(Parser *parser, ASTNode **node,
-                                             int min_precedence);
+static ErrorCode parse_expression_precedence(Parser *parser, ASTNode **node, int min_precedence);
 
 static int get_operator_precedence(enum token_type type);
 static bool is_relational_operator(enum token_type type);
@@ -35,7 +37,8 @@ static ErrorCode parse_term(Parser *parser, ASTNode **node) {
     *node = NULL;
 
     // literal
-    if (parser_check(parser, TOK_LITERAL)) {
+    if (parser_check(parser, TOK_LITERAL) || (parser_check(parser, TOK_KW_BOOLEAN) && parser->current_token.value != NULL && (strcmp(parser->current_token.value, "true") == 0 || strcmp(parser->current_token.value, "false") == 0))) {
+
         if (parser->current_token.value == NULL)
             return ERR_INTERNAL;
 
@@ -138,6 +141,12 @@ static int get_operator_precedence(enum token_type type) {
     case TOK_MUL:
     case TOK_DIV:
         return PREC_MULTIPLICATIVE;
+    
+    case TOK_OR:
+        return PREC_OR;
+
+    case TOK_AND:
+        return PREC_AND;
 
     default:
         return 0;
@@ -188,6 +197,15 @@ static const char *get_operator_name(enum token_type type) {
 
     case TOK_NOT_EQ:
         return "!=";
+        
+    case TOK_NOT:
+        return "!";
+
+    case TOK_AND:
+        return "&&";
+
+    case TOK_OR:
+        return "||";
 
     default:
         return NULL;
@@ -206,7 +224,7 @@ static ErrorCode parse_prefix(Parser *parser, ASTNode **node) {
 
     *node = NULL;
 
-    if (parser_check(parser, TOK_PLUS) || parser_check(parser, TOK_MINUS)) {
+    if (parser_check(parser, TOK_PLUS) || parser_check(parser, TOK_MINUS) || parser_check(parser, TOK_NOT)) {
 
         operator_name = get_operator_name(parser->current_token.type);
 
@@ -340,5 +358,5 @@ ErrorCode parse_expression(Parser *parser, ASTNode **node) {
 
     *node = NULL;
 
-    return parse_expression_precedence(parser, node, PREC_EQUALITY);
+    return parse_expression_precedence(parser, node, PREC_OR);
 }

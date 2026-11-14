@@ -33,7 +33,8 @@ typedef enum {
     AST_BINARY_OP,
     AST_UNARY_OP,
     AST_IDENTIFIER,
-    AST_LITERAL
+    AST_LITERAL,
+    AST_MEMBER_ACCESS,
 
 } ASTNodeType;
 

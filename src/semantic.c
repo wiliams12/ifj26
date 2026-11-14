@@ -31,7 +31,7 @@ static void check_main (ASTNode *tree){
 
 }
 
-//1. function collection
+// 1. function collection //
 
 static var_type convert_type(const char *name) {
     if (name == NULL) error_exit("Missing parameter type", ERR_TYPE, __LINE__);
@@ -142,11 +142,8 @@ static ErrorCode collect_functions  (ASTNode *program){
 }
 
 
-// TODO:
-// add type unknown to var_type in symtable.h
-// add PASS 2 -> checking each function block
+// 2. block checking //
 
-//2. block checking
 
 static ErrorCode block_check (ASTNode *block){
 
@@ -168,13 +165,6 @@ static ErrorCode block_check (ASTNode *block){
             case AST_EXPRESSION_STATEMENT:
                 statement_check(statement);
                 break;
-           
-            case AST_BINARY_OP:
-            case AST_UNARY_OP:
-            case AST_IDENTIFIER:
-            case AST_LITERAL:
-                expression_check(statement);
-                break;
             
             case AST_IF:
             case AST_WHILE:
@@ -191,68 +181,172 @@ static ErrorCode block_check (ASTNode *block){
     }
 }
 
-static ErrorCode function_check(ASTNode *block_child){
-    if (block_child == NULL) error_exit("Invalid statement node", ERR_OTHER, __LINE__);
+// function check //
 
-    if (block_child->children[i]->type == AST_FUNCTION_CALL){
+static ErrorCode function_check(ASTNode *called_function){
 
-        ASTNode *called_function = block_child->children[i];
-        node_t *function_node = symtab_search(symtab, called_function->value);
-        data_func_t *function_node_data = (data_func_t *) function_node->data;
-
-        //does the function exist 
-        if (function_node == NULL && called_function->is_builtin == false){
-            error_exit ("Function doesn't exist", ERR_UNDEFINED, __LINE__);
-        }
-
-        //is function defined
-        if (!function_node_data->is_defined){
-            error_exit("Function is undefined", ERR_UNDEFINED, __LINE__);
-        }
-
-        //used parameters are in current scope
-        //TODO
-
-        //correct number of arguments lists compared to paramters lists
-        if (called_function->children_count != function_node_data->param_groups_num){ 
-            error_exit("Incorrect number of parameters lists", ERR_ARGUMENTS, __LINE__);
-        }
-
-        //corect type of arguments in each argument list
-        for (size_t a = 0; a < called_function->children_count; a++){ //go through arg lists
-
-            ASTNode *argument_list = called_function->children[a];
-
-            //check the number of arguments in this list
-            if (argument_list->children_count != function_data->param_groups[a].param_num) {
-                error_exit("Incorrect number of arguments in group", ERR_ARGUMENTS, __LINE__);
-            }
-
-            //check each argument
-            for (size_t p = 0; p < argument_list->children_count; p++){ 
-            
-                ASTNode *argument = argument_list->children[p];
-                
-                var_type argument_type;
-                expression_check(argument, &argument_type); //is the argument defined? in a correct scope? what does it return?
-                var_type parameter_type = function_data->param_groups[a].params[p].type;
-
-                if (argument_type != parameter_type) {
-                    error_exit("Incorrect argument type", ERR_ARGUMENTS, __LINE__);
-                }
-            }
-        }   
-
-    return ERR_NONE;
+    if (called_function == NULL || called_function->type != AST_FUNCTION_CALL) {
+        error_exit("Invalid function call", ERR_OTHER, __LINE__);
     }
 
-    //TODO AST_RETURN
+    //is it builtin?
+    if (called_function->is_builtin) {
+        return builtin_function_check(called_function);
+    }
 
+    node_t *function_node = symtab_search(symtab, called_function->value);
+        
+    //does the function exist 
+    if (function_node == NULL && called_function->is_builtin == false){
+        error_exit ("Function doesn't exist", ERR_UNDEFINED, __LINE__);
+    }
+
+    if (function_node->type != FUNCTION) {
+        error_exit("Symbol is not a function", ERR_UNDEFINED, __LINE__);
+    }
+        
+    data_func_t *function_node_data = (data_func_t *) function_node->data;
+
+    //is function defined
+    if (!function_node_data->is_defined){
+        error_exit("Function is undefined", ERR_UNDEFINED, __LINE__);
+    }
+
+    //correct number of arguments lists compared to paramters lists
+    if (called_function->children_count != function_node_data->param_groups_num){ 
+        error_exit("Incorrect number of parameters lists", ERR_ARGUMENTS, __LINE__);
+    }
+
+    //corect type of arguments in each argument list
+    for (size_t a = 0; a < called_function->children_count; a++){ //go through arg lists
+
+        ASTNode *argument_list = called_function->children[a];
+
+        //check the number of arguments in this list
+        if (argument_list->children_count != function_data->param_groups[a].param_num) {
+            error_exit("Incorrect number of arguments in group", ERR_ARGUMENTS, __LINE__);
+        }
+
+        //check each argument
+        for (size_t p = 0; p < argument_list->children_count; p++){ 
+            
+            ASTNode *argument = argument_list->children[p];
+                
+            var_type argument_type;
+            expression_check(argument, &argument_type); //is the argument defined? in a correct scope? what does it return?
+            var_type parameter_type = function_data->param_groups[a].params[p].type;
+
+            if (argument_type != parameter_type) {
+                error_exit("Incorrect argument type", ERR_ARGUMENTS, __LINE__);
+            }
+        }
+    }   
+
+    return ERR_NONE;
 }
+
+static ErrorCode builtin_function_check(ASTNode *called_function){
+
+    if (called_function->children_count != 1){
+        error_exit("Invalid number of argument groups inside built in function", ERR_ARGUMENTS, __LINE__);
+    }
+
+    ASTNode *arguments = called_function->children[0];
+    size_t count = arguments->children_count;
+
+    if (strcmp(called_function->value, "print") == 0 ||
+        strcmp(called_function->value, "toStr") == 0) {
+
+        if (count != 1) {
+            error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
+        }
+
+        // any type is accepted
+        expression_check(arguments->children[0]);
+    }
+    else if (strcmp(called_function->value, "readLine") == 0 ||
+             strcmp(called_function->value, "readInt") == 0 ||
+             strcmp(called_function->value, "readDouble") == 0) {
+
+        if (count != 0) {
+            error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
+        }
+    }
+    else if (strcmp(called_function->value, "toInt") == 0) {
+        check_builtin_argument(arguments, 0, TYPE_DOUBLE);
+        if (count != 1) {
+            error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
+        }
+    }
+    else if (strcmp(called_function->value, "strLength") == 0) {
+        if (count != 1) {
+            error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
+        }
+        check_builtin_argument(arguments, 0, TYPE_STRING);
+    }
+    else if (strcmp(called_function->value, "subStr") == 0) {
+        if (count != 3) {
+            error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
+        }
+        check_builtin_argument(arguments, 0, TYPE_STRING);
+        check_builtin_argument(arguments, 1, TYPE_INT);
+        check_builtin_argument(arguments, 2, TYPE_INT);
+    }
+    else if (strcmp(called_function->value, "ord") == 0) {
+        if (count != 2) {
+            error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
+        }
+        check_builtin_argument(arguments, 0, TYPE_STRING);
+        check_builtin_argument(arguments, 1, TYPE_INT);
+    }
+    else if (strcmp(called_function->value, "chr") == 0) {
+        if (count != 1) {
+            error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
+        }
+        check_builtin_argument(arguments, 0, TYPE_INT);
+    }
+    else {
+        error_exit("Unknown built-in function", ERR_UNDEFINED, __LINE__);
+    }
+
+    return ERR_NONE;
+}
+
+static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index, var_type expected_type){
+    var_type actual_type;
+
+    ASTNode *argument = arguments->children[index];
+
+    expression_check(argument);
+    get_expression_type(argument, &actual_type);
+
+    if (actual_type != expected_type) {
+        error_exit("Incorrect built-in argument type", ERR_ARGUMENTS, __LINE__);
+    }
+
+    return ERR_NONE;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 //TODO
 // functions declarations
-// EXPRESSION_CHECK
+// EXPRESSION_CHECK , AST_BINARY_OP, AST_UNARY_OP, AST_IDENTIFIER, AST_LITERAL
 // semantic.h
 // finish each group 
 // check its working for extentions

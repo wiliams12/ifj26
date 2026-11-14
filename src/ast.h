@@ -8,6 +8,7 @@
 
 #include "error.h"
 #include "scanner.h"
+#include "symtable.h"
 
 // Types of nodes used in the AST
 typedef enum {
@@ -52,6 +53,9 @@ typedef struct ASTNode {
     // additional information for specific node types
     bool is_main;
     bool is_mutable;
+
+	var_type data_type;
+	int var_id;
 
 } ASTNode;
 

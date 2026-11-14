@@ -8,28 +8,30 @@
 #include "error.h"
 #include "semantic.h"
 #include "symtable.h"
-#include "ast.h"
 
 
-// TODO move the main check from parser here
-static void check_main (ASTNode *tree){
-    int main_count = 0;
-    data_func_t *main_func = NULL;
+// declarations //
 
-    for (ASTnode *node = tree; node != NULL; node = node->right){
-        if(node->type == TOK_KW_DEF && has_main_symbol){
-            main_count ++;
 
-        }
-    }
+// function collection
+static var_type convert_type(const char *name);
+static ErrorCode collect_functions(ASTNode *program);
 
-    if (main_count == 0) error_exit("missin @main function", 3, -1);
-    if (main_count > 1) error_exit("more than 1 @main function", 4, -1);
-    if (main_func == NULL) error_exit("internal error: @main not in func table", 99, -1);
-    if (main_func->param_num != 0) error_exit("@main cannot have parameters", 5, -1);
-    if (main_func->return_type != TYPE_UNIT) error_exit("@main must return UNIT", 6, -1);
+// block and statement checking
+static ErrorCode block_check(ASTNode *block);
+static ErrorCode statement_check(ASTNode *statement);
+static ErrorCode return_check(ASTNode *return_node);
+static ErrorCode cycle_check(ASTNode *control_node);
 
-}
+// function checking
+static ErrorCode function_check(ASTNode *called_function);
+static ErrorCode builtin_function_check(ASTNode *called_function);
+static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index, var_type expected_type);
+
+// expression checking
+static ErrorCode expression_check(ASTNode *expression);
+static ErrorCode get_expression_type( ASTNode *expression, var_type *result_type);
+
 
 // 1. function collection //
 
@@ -41,6 +43,8 @@ static var_type convert_type(const char *name) {
     if (strcmp(name, "Unit") == 0)   return TYPE_UNIT;
     if (strcmp(name, "Boolean") == 0) return TYPE_BOOL;
     error_exit("Invalid parameter type", ERR_TYPE, __LINE__);
+
+    return TYPE_UNKNOWN;
 }
 
 static ErrorCode collect_functions  (ASTNode *program){
@@ -54,7 +58,7 @@ static ErrorCode collect_functions  (ASTNode *program){
         ASTNode *function_type = NULL;
         size_t child_index = 0;
 
-        if (function == NULL || function->children == NULL || function->type != AST_FUNCTION || function->children_count < 2 )  {
+        if (function == NULL || function->children == NULL || function->type != AST_FUNCTION || function->children_count < 2 || function->value == NULL){
             error_exit("Function node error", ERR_OTHER, __LINE__);
         }
 
@@ -154,10 +158,17 @@ static ErrorCode block_check (ASTNode *block){
     for (size_t i = 0; i < block->children_count; i++){
         ASTNode *statement = block->children[i];
 
+        if (statement == NULL) {
+            error_exit("Null statement in block", ERR_OTHER, __LINE__);
+        }
+
         switch (statement->type){
             case AST_FUNCTION_CALL:
-            case AST_RETURN:
                 function_check(statement);
+                break;
+
+            case AST_RETURN:
+                return_check(statement);
                 break;
             
             case AST_VAR_DECL:
@@ -177,14 +188,15 @@ static ErrorCode block_check (ASTNode *block){
         
         }
     
-    return ERR_NONE;
     }
+    return ERR_NONE;
 }
+
 
 // function check //
 
-static ErrorCode function_check(ASTNode *called_function){
 
+static ErrorCode function_check(ASTNode *called_function){
     if (called_function == NULL || called_function->type != AST_FUNCTION_CALL) {
         error_exit("Invalid function call", ERR_OTHER, __LINE__);
     }
@@ -219,34 +231,32 @@ static ErrorCode function_check(ASTNode *called_function){
 
     //corect type of arguments in each argument list
     for (size_t a = 0; a < called_function->children_count; a++){ //go through arg lists
-
         ASTNode *argument_list = called_function->children[a];
 
         //check the number of arguments in this list
-        if (argument_list->children_count != function_data->param_groups[a].param_num) {
+        if (argument_list->children_count != function_node_data->param_groups[a].param_num) {
             error_exit("Incorrect number of arguments in group", ERR_ARGUMENTS, __LINE__);
         }
 
         //check each argument
         for (size_t p = 0; p < argument_list->children_count; p++){ 
-            
             ASTNode *argument = argument_list->children[p];
                 
+            expression_check(argument); //is the argument defined? in a correct scope? 
             var_type argument_type;
-            expression_check(argument, &argument_type); //is the argument defined? in a correct scope? what does it return?
-            var_type parameter_type = function_data->param_groups[a].params[p].type;
+            get_expression_type(argument, &argument_type); // what does it return?
+
+            var_type parameter_type = function_node_data->param_groups[a].params[p].type;
 
             if (argument_type != parameter_type) {
                 error_exit("Incorrect argument type", ERR_ARGUMENTS, __LINE__);
             }
         }
     }   
-
     return ERR_NONE;
 }
 
 static ErrorCode builtin_function_check(ASTNode *called_function){
-
     if (called_function->children_count != 1){
         error_exit("Invalid number of argument groups inside built in function", ERR_ARGUMENTS, __LINE__);
     }
@@ -264,6 +274,7 @@ static ErrorCode builtin_function_check(ASTNode *called_function){
         // any type is accepted
         expression_check(arguments->children[0]);
     }
+
     else if (strcmp(called_function->value, "readLine") == 0 ||
              strcmp(called_function->value, "readInt") == 0 ||
              strcmp(called_function->value, "readDouble") == 0) {
@@ -272,18 +283,21 @@ static ErrorCode builtin_function_check(ASTNode *called_function){
             error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
         }
     }
+
     else if (strcmp(called_function->value, "toInt") == 0) {
-        check_builtin_argument(arguments, 0, TYPE_DOUBLE);
         if (count != 1) {
             error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
         }
+        check_builtin_argument(arguments, 0, TYPE_DOUBLE);
     }
+
     else if (strcmp(called_function->value, "strLength") == 0) {
         if (count != 1) {
             error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
         }
         check_builtin_argument(arguments, 0, TYPE_STRING);
     }
+
     else if (strcmp(called_function->value, "subStr") == 0) {
         if (count != 3) {
             error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
@@ -292,6 +306,7 @@ static ErrorCode builtin_function_check(ASTNode *called_function){
         check_builtin_argument(arguments, 1, TYPE_INT);
         check_builtin_argument(arguments, 2, TYPE_INT);
     }
+
     else if (strcmp(called_function->value, "ord") == 0) {
         if (count != 2) {
             error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
@@ -299,12 +314,14 @@ static ErrorCode builtin_function_check(ASTNode *called_function){
         check_builtin_argument(arguments, 0, TYPE_STRING);
         check_builtin_argument(arguments, 1, TYPE_INT);
     }
+
     else if (strcmp(called_function->value, "chr") == 0) {
         if (count != 1) {
             error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
         }
         check_builtin_argument(arguments, 0, TYPE_INT);
     }
+
     else {
         error_exit("Unknown built-in function", ERR_UNDEFINED, __LINE__);
     }
@@ -314,7 +331,6 @@ static ErrorCode builtin_function_check(ASTNode *called_function){
 
 static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index, var_type expected_type){
     var_type actual_type;
-
     ASTNode *argument = arguments->children[index];
 
     expression_check(argument);
@@ -328,6 +344,38 @@ static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index, var_ty
 }
 
 
+// return check //
+
+
+static ErrorCode return_check(ASTNode *return_node){
+
+    if (return_node == NULL || return_node->type != AST_RETURN || return_node->children_count > 1) {
+        error_exit("Invalid return statement", ERR_OTHER, __LINE__);
+    }
+
+    //empty return
+    if (return_node->children_count == 0) {
+        if (return_node->return_type != TYPE_UNIT) {
+            error_exit("Missing return expression", ERR_TYPE, __LINE__);
+        }
+
+        return ERR_NONE;
+    }
+
+    //return with an expression
+    ASTNode *expression = return_node->children[0];
+
+    expression_check(expression);
+
+    var_type actual_type;
+    get_expression_type(expression, &actual_type);
+
+    if (actual_type != current_function->return_type) {
+        error_exit("Incorrect return type", ERR_TYPE, __LINE__);
+    }
+
+    return ERR_NONE;
+}
 
 
 

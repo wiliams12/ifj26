@@ -56,8 +56,20 @@ static ErrorCode parse_term(Parser *parser, ASTNode **node) {
         return ERR_NONE;
     }
 
-    // ID
+
+// ID or function call
     if (parser_check(parser, TOK_IDENTIFIER)) {
+        const struct Token *lookahead = parser_peek(parser);
+
+        if (lookahead == NULL)
+            return ERR_INTERNAL;
+
+        //ID followed by '(' represents a function call
+        if (lookahead->type == TOK_L_PARENTHESIS) {
+            return parse_function_call(parser, node);
+        }
+
+        //regular identifier
         if (parser->current_token.value == NULL)
             return ERR_INTERNAL;
 

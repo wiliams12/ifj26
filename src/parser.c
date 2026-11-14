@@ -25,7 +25,6 @@ static ErrorCode parse_import(Parser *parser);
 // internal helper functions for statement parsing
 static ErrorCode parse_variable_declaration(Parser *parser, ASTNode **node);
 static ErrorCode parse_assignment(Parser *parser, ASTNode **node);
-static ErrorCode parse_function_call(Parser *parser, ASTNode **node);
 static ErrorCode parse_return(Parser *parser, ASTNode **node);
 static ErrorCode parse_if(Parser *parser, ASTNode **node);
 static ErrorCode parse_while(Parser *parser, ASTNode **node);
@@ -378,23 +377,8 @@ static ErrorCode parse_function(Parser *parser, ASTNode **node, bool *is_main) {
             goto cleanup;
         }
 
-        // function call can also be used as the function body
-        if (parser_check(parser, TOK_IDENTIFIER)) {
-            const struct Token *lookahead = parser_peek(parser);
-
-            if (lookahead == NULL) {
-                err = ERR_INTERNAL;
-                goto cleanup;
-            }
-
-            if (lookahead->type == TOK_L_PARENTHESIS) {
-                err = parse_function_call(parser, &body);
-            } else {
-                err = parse_expression_statement(parser, &body);
-            }
-        } else {
-            err = parse_expression_statement(parser, &body);
-        }
+       //parse function body as an expression statement
+        err = parse_expression_statement(parser, &body);
 
         if (err != ERR_NONE)
             goto cleanup;
@@ -721,9 +705,6 @@ static ErrorCode parse_statement(Parser *parser, ASTNode **node) {
         if (lookahead == NULL)
             return ERR_INTERNAL;
 
-        if (lookahead->type == TOK_L_PARENTHESIS)
-            return parse_function_call(parser, node);
-
         if (lookahead->type == TOK_ASSIGN)
             return parse_assignment(parser, node);
 
@@ -815,23 +796,8 @@ static ErrorCode parse_variable_declaration(Parser *parser, ASTNode **node) {
     if (err != ERR_NONE)
         goto cleanup;
 
-    // initializer can be function call or an expression
-    if (parser_check(parser, TOK_IDENTIFIER)) {
-        const struct Token *lookahead = parser_peek(parser);
-
-        if (lookahead == NULL) {
-            err = ERR_INTERNAL;
-            goto cleanup;
-        }
-
-        if (lookahead->type == TOK_L_PARENTHESIS) {
-            err = parse_function_call(parser, &initializer);
-        } else {
-            err = parse_expression(parser, &initializer);
-        }
-    } else {
-        err = parse_expression(parser, &initializer);
-    }
+    //parse initializer as a complete expression
+    err = parse_expression(parser, &initializer);
 
     if (err != ERR_NONE)
         goto cleanup;
@@ -885,23 +851,8 @@ static ErrorCode parse_assignment(Parser *parser, ASTNode **node) {
     if (err != ERR_NONE)
         goto cleanup;
 
-    // right side can be function call or an expression
-    if (parser_check(parser, TOK_IDENTIFIER)) {
-        const struct Token *lookahead = parser_peek(parser);
-
-        if (lookahead == NULL) {
-            err = ERR_INTERNAL;
-            goto cleanup;
-        }
-
-        if (lookahead->type == TOK_L_PARENTHESIS) {
-            err = parse_function_call(parser, &right_side);
-        } else {
-            err = parse_expression(parser, &right_side);
-        }
-    } else {
-        err = parse_expression(parser, &right_side);
-    }
+    //parse right side as a complete expression
+    err = parse_expression(parser, &right_side);
 
     if (err != ERR_NONE)
         goto cleanup;
@@ -922,7 +873,7 @@ cleanup:
     return err;
 }
 
-static ErrorCode parse_function_call(Parser *parser, ASTNode **node) {
+ErrorCode parse_function_call(Parser *parser, ASTNode **node) {
     ErrorCode err;
     ASTNode *function_call = NULL;
     ASTNode *argument_list = NULL;
@@ -942,7 +893,7 @@ static ErrorCode parse_function_call(Parser *parser, ASTNode **node) {
 
     function_name = parser->current_token.value;
 
-    // creating node of new fciton
+    // creating a new node for function call
     function_call = ast_create(AST_FUNCTION_CALL, function_name);
     if (function_call == NULL)
         return ERR_INTERNAL;
@@ -964,72 +915,10 @@ static ErrorCode parse_function_call(Parser *parser, ASTNode **node) {
     if (!parser_check(parser, TOK_R_PARENTHESIS)) {
         while (true) {
 
-            // arg can be literal or id
-            if (parser_check(parser, TOK_LITERAL)) {
-                if (parser->current_token.value == NULL) {
-                    err = ERR_INTERNAL;
-                    goto cleanup;
-                }
-
-                argument = ast_create(AST_LITERAL, parser->current_token.value);
-
-            } else if (parser_check(parser, TOK_IDENTIFIER)) {
-                if (parser->current_token.value == NULL) {
-                    err = ERR_INTERNAL;
-                    goto cleanup;
-                }
-
-                argument =
-                    ast_create(AST_IDENTIFIER, parser->current_token.value);
-
-            } else if (parser_check(parser, TOK_L_PARENTHESIS)) {
-                const struct Token *lookahead = parser_peek(parser);
-
-                if (lookahead == NULL) {
-                    err = ERR_INTERNAL;
-                    goto cleanup;
-                }
-
-                if (lookahead->type != TOK_R_PARENTHESIS) {
-                    err = ERR_SYNTAX;
-                    goto cleanup;
-                }
-
-                argument = ast_create(AST_LITERAL, "()");
-
-                if (argument == NULL) {
-                    err = ERR_INTERNAL;
-                    goto cleanup;
-                }
-
-                err = parser_advance(parser);
-                if (err != ERR_NONE)
-                    goto cleanup;
-
-                err = parser_advance(parser);
-                if (err != ERR_NONE)
-                    goto cleanup;
-
-                err = ast_add_child(argument_list, argument);
-                if (err != ERR_NONE)
-                    goto cleanup;
-
-                argument = NULL;
-
-                if (parser_check(parser, TOK_COMMA)) {
-                    err = parser_advance(parser);
-                    if (err != ERR_NONE)
-                        goto cleanup;
-
-                    continue;
-                }
-
-                break;
-
-            } else {
-                err = ERR_SYNTAX;
+            // Parse a complete expression as an argument
+            err = parse_expression(parser, &argument);
+            if (err != ERR_NONE)
                 goto cleanup;
-            }
 
             if (argument == NULL) {
                 err = ERR_INTERNAL;
@@ -1040,13 +929,10 @@ static ErrorCode parse_function_call(Parser *parser, ASTNode **node) {
             if (err != ERR_NONE)
                 goto cleanup;
 
+            // Ownership was transferred to argument_list
             argument = NULL;
 
-            err = parser_advance(parser);
-            if (err != ERR_NONE)
-                goto cleanup;
-
-            // if comma, we must expect an argument
+            // Check whether another argument follows
             if (parser_check(parser, TOK_COMMA)) {
                 err = parser_advance(parser);
                 if (err != ERR_NONE)
@@ -1110,22 +996,8 @@ static ErrorCode parse_return(Parser *parser, ASTNode **node) {
         return ERR_NONE;
     }
 
-    if (parser_check(parser, TOK_IDENTIFIER)) {
-        const struct Token *lookahead = parser_peek(parser);
-
-        if (lookahead == NULL) {
-            err = ERR_INTERNAL;
-            goto cleanup;
-        }
-
-        if (lookahead->type == TOK_L_PARENTHESIS) {
-            err = parse_function_call(parser, &return_value);
-        } else {
-            err = parse_expression(parser, &return_value);
-        }
-    } else {
-        err = parse_expression(parser, &return_value);
-    }
+    // Parse return value as a complete expression
+    err = parse_expression(parser, &return_value);
 
     if (err != ERR_NONE)
         goto cleanup;
@@ -1296,16 +1168,29 @@ static ErrorCode parse_expression_statement(Parser *parser, ASTNode **node) {
 
     *node = NULL;
 
-    // creating a single node for the statement
-    expression_statement = ast_create(AST_EXPRESSION_STATEMENT, NULL);
-    if (expression_statement == NULL)
-        return ERR_INTERNAL;
-
+    // Parse the complete expression
     err = parse_expression(parser, &expression);
     if (err != ERR_NONE)
         goto cleanup;
 
-    // statement will be one child
+    if (expression == NULL) {
+        err = ERR_INTERNAL;
+        goto cleanup;
+    }
+
+    //preserve the original AST structure for standalone function calls
+    if (expression->type == AST_FUNCTION_CALL) {
+        *node = expression;
+        return ERR_NONE;
+    }
+
+    //wrap other expressions in AST_EXPRESSION_STATEMENT
+    expression_statement = ast_create(AST_EXPRESSION_STATEMENT, NULL);
+    if (expression_statement == NULL) {
+        err = ERR_INTERNAL;
+        goto cleanup;
+    }
+
     err = ast_add_child(expression_statement, expression);
     if (err != ERR_NONE)
         goto cleanup;
@@ -1321,3 +1206,6 @@ cleanup:
 
     return err;
 }
+
+
+//TODO: ČIARKA NA KONCI DEFINICIE

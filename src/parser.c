@@ -11,7 +11,7 @@
 
 #include <stdio.h>
 
-// Internal helper functions for parser (ot encapsulated functions)
+// Internal functions for parser (ot encapsulated functions)
 static ErrorCode parse_function(Parser *parser, ASTNode **node, bool *is_main);
 static const char *get_type_name(enum token_type type);
 static ErrorCode parse_type(Parser *parser, ASTNode **node);
@@ -22,13 +22,17 @@ static ErrorCode parse_block(Parser *parser, ASTNode **node);
 static ErrorCode parse_statement(Parser *parser, ASTNode **node);
 static ErrorCode parse_import(Parser *parser); 
 
-// internal helper functions for statement parsing
+// internal functions for statement parsing
 static ErrorCode parse_variable_declaration(Parser *parser, ASTNode **node);
 static ErrorCode parse_assignment(Parser *parser, ASTNode **node);
 static ErrorCode parse_return(Parser *parser, ASTNode **node);
-static ErrorCode parse_if(Parser *parser, ASTNode **node);
 static ErrorCode parse_while(Parser *parser, ASTNode **node);
 static ErrorCode parse_expression_statement(Parser *parser, ASTNode **node);
+
+//extension CONTROL functions
+static ErrorCode parse_for(Parser *parser, ASTNode **node);
+static ErrorCode parse_for_body(Parser *parser, ASTNode **body);
+static bool check_word(const Parser *parser, const char *word);
 
 // inicialize parser token
 void parser_init(Parser *parser, FILE *input) {
@@ -573,6 +577,8 @@ static ErrorCode parse_parameter_list(Parser *parser, ASTNode **node) {
             ast_free(parameter_list);
             return err;
         }
+        if (parser_check(parser, TOK_R_PARENTHESIS))
+            break;
     }
 
     // expect closing parenthesis
@@ -630,8 +636,7 @@ static ErrorCode parse_block(Parser *parser, ASTNode **node) {
         if (err != ERR_NONE)
             goto cleanup;
 
-        compound_statement =
-            statement->type == AST_IF || statement->type == AST_WHILE;
+        compound_statement = statement->type == AST_IF || statement->type == AST_WHILE || statement->type == AST_FOR;
 
         //move ownership of statement to a block
         err = ast_add_child(block, statement);
@@ -698,6 +703,9 @@ static ErrorCode parse_statement(Parser *parser, ASTNode **node) {
 
     case TOK_KW_WHILE:
         return parse_while(parser, node);
+        
+    case TOK_KW_FOR:
+        return parse_for(parser, node);
 
     case TOK_IDENTIFIER:
         lookahead = parser_peek(parser);
@@ -938,6 +946,9 @@ ErrorCode parse_function_call(Parser *parser, ASTNode **node) {
                 if (err != ERR_NONE)
                     goto cleanup;
 
+                if (parser_check(parser, TOK_R_PARENTHESIS))
+                    break;
+
                 continue;
             }
 
@@ -988,9 +999,8 @@ static ErrorCode parse_return(Parser *parser, ASTNode **node) {
         goto cleanup;
 
     // checking for symbol after return
-    if (parser_check(parser, TOK_NEWLINE) ||
-        parser_check(parser, TOK_SEMICOLON) ||
-        parser_check(parser, TOK_DEDENT) || parser_check(parser, TOK_EOF)) {
+    if (parser_check(parser, TOK_NEWLINE) || parser_check(parser, TOK_SEMICOLON) ||
+        parser_check(parser, TOK_DEDENT) || parser_check(parser, TOK_EOF)|| parser_check(parser, TOK_KW_ELSE)) {
 
         *node = return_node;
         return ERR_NONE;
@@ -1018,7 +1028,58 @@ cleanup:
     return err;
 }
 
-static ErrorCode parse_if(Parser *parser, ASTNode **node) {
+
+// Parses one branch of an if expression
+// A branch can be either a multiline block or a single expression
+static ErrorCode parse_if_branch(Parser *parser, ASTNode **node) {
+    ErrorCode err;
+    ASTNode *block = NULL;
+    ASTNode *statement = NULL;
+
+    if (parser == NULL || node == NULL)
+        return ERR_INTERNAL;
+
+    *node = NULL;
+
+    // Multiline branch: newline followed by an indented block
+    if (parser_check(parser, TOK_NEWLINE)) {
+        return parse_block(parser, node);
+    }
+
+    // Single-line branch: parse an expression statement
+    if (parser_check(parser, TOK_KW_RETURN))
+        err = parse_return(parser, &statement);
+    else
+        err = parse_expression_statement(parser, &statement);
+
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    block = ast_create(AST_BLOCK, NULL);
+    if (block == NULL) {
+        err = ERR_INTERNAL;
+        goto cleanup;
+    }
+
+    err = ast_add_child(block, statement);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    statement = NULL;
+
+    *node = block;
+    return ERR_NONE;
+
+cleanup:
+    ast_free(block);
+    ast_free(statement);
+
+    return err;
+}
+
+
+
+ErrorCode parse_if(Parser *parser, ASTNode **node) {
     ErrorCode err;
 
     ASTNode *if_node = NULL;
@@ -1042,8 +1103,7 @@ static ErrorCode parse_if(Parser *parser, ASTNode **node) {
     if (err != ERR_NONE)
         goto cleanup;
 
-    //* parse expression ends before then because thats not part of the*
-    //* expression*
+    //parse expression ends before then because thats not part of the expression
     err = parse_expression(parser, &condition);
     if (err != ERR_NONE)
         goto cleanup;
@@ -1057,7 +1117,7 @@ static ErrorCode parse_if(Parser *parser, ASTNode **node) {
     err = parser_expect(parser, TOK_KW_THEN);
     if (err != ERR_NONE) goto cleanup;
 
-    err = parse_block(parser, &then_block);
+    err = parse_if_branch(parser, &then_block);
     if (err != ERR_NONE)
         goto cleanup;
 
@@ -1068,21 +1128,44 @@ static ErrorCode parse_if(Parser *parser, ASTNode **node) {
     then_block = NULL;
 
 
-    //* there must be else after if*
-    err = parser_expect(parser, TOK_KW_ELSE);
-    if (err != ERR_NONE)
-        goto cleanup;
+    // 'else' may be on a new line: NEWLINE else
+    if (parser_check(parser, TOK_NEWLINE)) {
+        const struct Token *la = parser_peek(parser);
+        if (la != NULL && la->type == TOK_KW_ELSE) {
+            err = parser_advance(parser);
+            if (err != ERR_NONE)
+                goto cleanup;
+        }
+    }
 
-    //* second block*
-    err = parse_block(parser, &else_block);
-    if (err != ERR_NONE)
-        goto cleanup;
+    // else is optional (BOOLTHEN short if)
+    if (parser_check(parser, TOK_KW_ELSE)) {
+        err = parser_advance(parser);
+        if (err != ERR_NONE)
+            goto cleanup;
 
-    err = ast_add_child(if_node, else_block);
-    if (err != ERR_NONE)
-        goto cleanup;
+        err = parse_if_branch(parser, &else_block);
+        if (err != ERR_NONE)
+            goto cleanup;
 
-    else_block = NULL;
+        err = ast_add_child(if_node, else_block);
+        if (err != ERR_NONE)
+            goto cleanup;
+
+        else_block = NULL;
+    }else {
+        else_block = ast_create(AST_BLOCK, NULL);
+        if (else_block == NULL) {
+            err = ERR_INTERNAL;
+            goto cleanup;
+        }
+
+        err = ast_add_child(if_node, else_block);
+        if (err != ERR_NONE)
+            goto cleanup;
+
+        else_block = NULL;
+    }
 
     *node = if_node;
     return ERR_NONE;
@@ -1095,6 +1178,222 @@ cleanup:
 
     return err;
 }
+
+
+// 'to', 'until', 'by' are not reserved words, so they arrive as identifiers
+static bool check_word(const Parser *parser, const char *word) {
+    return parser_check(parser, TOK_IDENTIFIER) &&
+           parser->current_token.value != NULL &&
+           strcmp(parser->current_token.value, word) == 0;
+}
+
+
+static ErrorCode parse_for(Parser *parser, ASTNode **node) {
+    ErrorCode err;
+
+    ASTNode *for_node = NULL;
+    ASTNode *variable = NULL;
+    ASTNode *start = NULL;
+    ASTNode *end = NULL;
+    ASTNode *step = NULL;
+    ASTNode *guards = NULL;
+    ASTNode *guard = NULL;
+    ASTNode *body = NULL;
+
+    const char *range_type = NULL;
+    bool multiline = false;
+
+    if (parser == NULL || node == NULL)
+        return ERR_INTERNAL;
+
+    *node = NULL;
+
+    if (!parser_check(parser, TOK_KW_FOR))
+        return ERR_SYNTAX;
+
+    // Consume the 'for' keyword
+    err = parser_advance(parser);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    // Detect multiline header
+    if (parser_check(parser, TOK_NEWLINE)) {
+        multiline = true;
+
+        err = parser_advance(parser);
+        if (err != ERR_NONE)
+            goto cleanup;
+
+        err = parser_expect(parser, TOK_INDENT);
+        if (err != ERR_NONE)
+            goto cleanup;
+    }
+
+    // Parse the loop variable
+    if (!parser_check(parser, TOK_IDENTIFIER) ||
+        parser->current_token.value == NULL) {
+        err = ERR_SYNTAX;
+        goto cleanup;
+    }
+
+    variable = ast_create(AST_IDENTIFIER, parser->current_token.value);
+    if (variable == NULL) {
+        err = ERR_INTERNAL;
+        goto cleanup;
+    }
+
+    err = parser_advance(parser);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    // Expect the generator operator '<-'
+    err = parser_expect(parser, TOK_LEFT_ARROW);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    //parse the beginning of the range
+    err = parse_expression(parser, &start);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    //determine whether the range is inclusive or exclusive
+    if (check_word(parser, "to")) {
+        range_type = "to";
+    } else if (check_word(parser, "until")) {
+        range_type = "until";
+    } else {
+        err = ERR_SYNTAX;
+        goto cleanup;
+    }
+
+    err = parser_advance(parser);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    err = parse_expression(parser, &end);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    //parse an optional step
+    if (check_word(parser, "by")) {
+        err = parser_advance(parser);
+        if (err != ERR_NONE)
+            goto cleanup;
+
+        err = parse_expression(parser, &step);
+        if (err != ERR_NONE)
+            goto cleanup;
+    } else {
+        // Default step is 1
+        step = ast_create(AST_LITERAL, "1");
+        if (step == NULL) {
+            err = ERR_INTERNAL;
+            goto cleanup;
+        }
+    }
+
+    guards = ast_create(AST_ARGUMENT_LIST, NULL);
+    if (guards == NULL) {
+        err = ERR_INTERNAL;
+        goto cleanup;
+    }
+
+    // Parse guard conditions
+    while (true) {
+        if (multiline){
+            while(parser_check(parser, TOK_NEWLINE)) {
+                err = parser_advance(parser);
+                if (err != ERR_NONE)
+                    goto cleanup;
+            }
+        }
+
+        if (!parser_check(parser, TOK_KW_IF))
+            break;
+
+        err = parser_advance(parser);
+        if (err != ERR_NONE)
+            goto cleanup;
+
+        err = parse_expression(parser, &guard);
+        if (err != ERR_NONE)
+            goto cleanup;
+
+        err = ast_add_child(guards, guard);
+        if (err != ERR_NONE)
+            goto cleanup;
+
+        guard = NULL;
+    }
+
+    //in a multiline header, leave its indentation level
+    if (multiline) {
+        err = parser_expect(parser, TOK_DEDENT);
+        if (err != ERR_NONE)
+            goto cleanup;
+    }
+
+    err = parser_expect(parser, TOK_KW_DO);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    err = parse_for_body(parser, &body);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    //create the AST node, its value stores "to" or "until"
+    for_node = ast_create(AST_FOR, range_type);
+    if (for_node == NULL) {
+        err = ERR_INTERNAL;
+        goto cleanup;
+    }
+
+    err = ast_add_child(for_node, variable);
+    if (err != ERR_NONE)
+        goto cleanup;
+    variable = NULL;
+
+    err = ast_add_child(for_node, start);
+    if (err != ERR_NONE)
+        goto cleanup;
+    start = NULL;
+
+    err = ast_add_child(for_node, end);
+    if (err != ERR_NONE)
+        goto cleanup;
+    end = NULL;
+
+    err = ast_add_child(for_node, step);
+    if (err != ERR_NONE)
+        goto cleanup;
+    step = NULL;
+
+    err = ast_add_child(for_node, guards);
+    if (err != ERR_NONE)
+        goto cleanup;
+    guards = NULL;
+
+    err = ast_add_child(for_node, body);
+    if (err != ERR_NONE)
+        goto cleanup;
+    body = NULL;
+
+    *node = for_node;
+    return ERR_NONE;
+
+cleanup:
+    ast_free(for_node);
+    ast_free(variable);
+    ast_free(start);
+    ast_free(end);
+    ast_free(step);
+    ast_free(guards);
+    ast_free(guard);
+    ast_free(body);
+
+    return err;
+}
+
 
 static ErrorCode parse_while(Parser *parser, ASTNode **node) {
     ErrorCode err;
@@ -1208,4 +1507,46 @@ cleanup:
 }
 
 
-//TODO: ČIARKA NA KONCI DEFINICIE
+
+// Parses the body of a for loop.
+// The body can be either a single statement or a multiline block.
+static ErrorCode parse_for_body(Parser *parser, ASTNode **body) {
+    ErrorCode err;
+    ASTNode *block = NULL;
+    ASTNode *statement = NULL;
+
+    if (parser == NULL || body == NULL)
+        return ERR_INTERNAL;
+
+    *body = NULL;
+
+    // Multiline body is already represented as AST_BLOCK
+    if (parser_check(parser, TOK_NEWLINE))
+        return parse_block(parser, body);
+
+    // Single-line body must also be wrapped in AST_BLOCK
+    err = parse_statement(parser, &statement);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    block = ast_create(AST_BLOCK, NULL);
+    if (block == NULL) {
+        err = ERR_INTERNAL;
+        goto cleanup;
+    }
+
+    err = ast_add_child(block, statement);
+    if (err != ERR_NONE)
+        goto cleanup;
+
+    statement = NULL;
+
+    *body = block;
+    return ERR_NONE;
+
+cleanup:
+    ast_free(block);
+    ast_free(statement);
+    return err;
+}
+

@@ -39,63 +39,77 @@ static ErrorCode parse_term(Parser *parser, ASTNode **node) {
 
     *node = NULL;
 
-    // Parse a literal
-    if (parser_check(parser, TOK_LITERAL) || (parser_check(parser, TOK_KW_BOOLEAN) && parser->current_token.value != NULL && (strcmp(parser->current_token.value, "true") == 0 || strcmp(parser->current_token.value, "false") == 0))) {
+    if (parser_check(parser, TOK_KW_IF)) {
+        err = parse_if(parser, &term);
+        if (err != ERR_NONE)
+            goto cleanup;
+    }
+    else if (parser_check(parser, TOK_LITERAL) ||
+             (parser_check(parser, TOK_KW_BOOLEAN) &&
+              parser->current_token.value != NULL &&
+              (strcmp(parser->current_token.value, "true") == 0 ||
+               strcmp(parser->current_token.value, "false") == 0))) {
 
-        if (parser->current_token.value == NULL)
-            return ERR_INTERNAL;
+        if (parser->current_token.value == NULL) {
+            err = ERR_INTERNAL;
+            goto cleanup;
+        }
 
         term = ast_create(AST_LITERAL, parser->current_token.value);
-        if (term == NULL)
-            return ERR_INTERNAL;
+        if (term == NULL) {
+            err = ERR_INTERNAL;
+            goto cleanup;
+        }
 
         err = parser_advance(parser);
         if (err != ERR_NONE)
             goto cleanup;
     }
-
-    // Parse an identifier or function call
     else if (parser_check(parser, TOK_IDENTIFIER)) {
         const struct Token *lookahead = parser_peek(parser);
 
-        if (lookahead == NULL)
-            return ERR_INTERNAL;
+        if (lookahead == NULL) {
+            err = ERR_INTERNAL;
+            goto cleanup;
+        }
 
         if (lookahead->type == TOK_L_PARENTHESIS) {
             err = parse_function_call(parser, &term);
             if (err != ERR_NONE)
                 goto cleanup;
         } else {
-            if (parser->current_token.value == NULL)
-                return ERR_INTERNAL;
+            if (parser->current_token.value == NULL) {
+                err = ERR_INTERNAL;
+                goto cleanup;
+            }
 
             term = ast_create(AST_IDENTIFIER, parser->current_token.value);
-            if (term == NULL)
-                return ERR_INTERNAL;
+            if (term == NULL) {
+                err = ERR_INTERNAL;
+                goto cleanup;
+            }
 
             err = parser_advance(parser);
             if (err != ERR_NONE)
                 goto cleanup;
         }
     }
-
-    // Parse parentheses or Unit literal
     else if (parser_check(parser, TOK_L_PARENTHESIS)) {
         err = parser_advance(parser);
         if (err != ERR_NONE)
-            return err;
+            goto cleanup;
 
-        // Empty parentheses represent Unit
         if (parser_check(parser, TOK_R_PARENTHESIS)) {
             term = ast_create(AST_LITERAL, NULL);
-            if (term == NULL)
-                return ERR_INTERNAL;
+            if (term == NULL) {
+                err = ERR_INTERNAL;
+                goto cleanup;
+            }
 
             err = parser_advance(parser);
             if (err != ERR_NONE)
                 goto cleanup;
         } else {
-            // Parse expression inside parentheses
             err = parse_expression(parser, &term);
             if (err != ERR_NONE)
                 goto cleanup;
@@ -104,18 +118,16 @@ static ErrorCode parse_term(Parser *parser, ASTNode **node) {
             if (err != ERR_NONE)
                 goto cleanup;
         }
-    } else {
+    }
+    else {
         return ERR_SYNTAX;
     }
 
-    // Parse chained member accesses
     while (parser_check(parser, TOK_DOT)) {
-
         err = parser_advance(parser);
         if (err != ERR_NONE)
             goto cleanup;
 
-        // Member name must be an identifier
         if (!parser_check(parser, TOK_IDENTIFIER)) {
             err = ERR_SYNTAX;
             goto cleanup;
@@ -138,13 +150,11 @@ static ErrorCode parse_term(Parser *parser, ASTNode **node) {
         if (err != ERR_NONE)
             goto cleanup;
 
-        // The member access node takes ownership of the receiver
         err = ast_add_child(member, term);
         if (err != ERR_NONE)
             goto cleanup;
 
         term = NULL;
-
         term = member;
         member = NULL;
     }
@@ -157,6 +167,7 @@ cleanup:
     ast_free(member);
     return err;
 }
+
 
 
 // Returns the precedence of a binary operator.
@@ -299,8 +310,7 @@ cleanup:
 }
 
 // Parses an expression using precedence climbing
-static ErrorCode parse_expression_precedence(Parser *parser, ASTNode **node,
-                                             int min_precedence) {
+static ErrorCode parse_expression_precedence(Parser *parser, ASTNode **node, int min_precedence) {
     ErrorCode err;
     ASTNode *left = NULL;
     ASTNode *right = NULL;

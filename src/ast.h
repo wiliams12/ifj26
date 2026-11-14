@@ -27,6 +27,7 @@ typedef enum {
     AST_RETURN,
     AST_IF,
     AST_WHILE,
+    AST_FOR,
     AST_EXPRESSION_STATEMENT,
 
     // Expressions

@@ -70,15 +70,23 @@ static ErrorCode collect_functions  (ASTNode *program){
         data_func_t *data = NULL;
         data = create_function(TYPE_UNKNOWN); //TODO add type unknown to var_type in symtable.h
         
+        if (data == NULL) {
+            error_exit("Function allocation failed", ERR_OTHER, __LINE__);
+        }
+
         data->node = function;
         data->is_main = function->is_main;
         data->is_defined = true;
 
         //go through every parameter_list of a function == PARAMLISTS extension 
-        while (child_index < function->children_count && function->children[child_index]->type == AST_PARAMETER_LIST){
+        while (child_index < function->children_count && function->children[child_index] != NULL && function->children[child_index]->type == AST_PARAMETER_LIST){
             
             ASTNode *param_list = function->children[child_index];
             param_group_t *param_group = add_param_group(data);
+
+            if (param_group == NULL) {
+                error_exit("Parameter group allocation failed", ERR_OTHER, __LINE__);
+            }
 
             //checking every parameter in each param group / param list node
             for (size_t p = 0; p < param_list->children_count; p++){
@@ -108,7 +116,7 @@ static ErrorCode collect_functions  (ASTNode *program){
                 
 
                         ASTNode *previous_param = previous_group->children[k];
-                        if (param->value == NULL|| previous_param->value == NULL) {
+                        if (previous_param == NULL || param->value == NULL|| previous_param->value == NULL) {
                             error_exit("Paramater names not defined", ERR_UNDEFINED, __LINE__);
                         }
                         if (strcmp(param->value, previous_param->value) == 0){
@@ -233,6 +241,10 @@ static ErrorCode function_check(ASTNode *called_function){
     for (size_t a = 0; a < called_function->children_count; a++){ //go through arg lists
         ASTNode *argument_list = called_function->children[a];
 
+        if (argument_list == NULL || argument_list->type != AST_ARGUMENT_LIST) {
+            error_exit("Invalid argument list", ERR_OTHER, __LINE__);
+        }
+
         //check the number of arguments in this list
         if (argument_list->children_count != function_node_data->param_groups[a].param_num) {
             error_exit("Incorrect number of arguments in group", ERR_ARGUMENTS, __LINE__);
@@ -330,6 +342,10 @@ static ErrorCode builtin_function_check(ASTNode *called_function){
 }
 
 static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index, var_type expected_type){
+    if (arguments == NULL || index >= arguments->children_count || arguments->children[index] == NULL) {
+        error_exit("Invalid built-in argument", ERR_ARGUMENTS, __LINE__);
+    }
+    
     var_type actual_type;
     ASTNode *argument = arguments->children[index];
 
@@ -378,7 +394,83 @@ static ErrorCode return_check(ASTNode *return_node){
 }
 
 
+// expression check //
 
+
+static ErrorCode expression_check(ASTNode *expression)
+{
+    if (expression == NULL) {
+        error_exit("Missing expression", ERR_OTHER, __LINE__);
+    }
+
+    switch (expression->type) {
+
+        case AST_LITERAL:
+            //literal is valid if its value is present
+            if (expression->value == NULL) {
+                error_exit("Invalid literal", ERR_OTHER, __LINE__);
+            }
+            break;
+
+        case AST_IDENTIFIER: {
+            if (expression->value == NULL) {
+                error_exit("Invalid identifier", ERR_OTHER, __LINE__);
+            }
+
+            node_t *variable = scope_stack_search(&scope_stack, expression->value);
+
+            if (variable == NULL) {
+                error_exit("Undefined variable", ERR_UNDEFINED, __LINE__);
+            }
+
+            if (variable->type != VARIABLE) {
+                error_exit("Identifier is not a variable", ERR_UNDEFINED, __LINE__);
+            }
+
+            data_var_t *variable_data = (data_var_t *)variable->data;
+
+            if (variable_data == NULL) {
+                error_exit("Invalid variable data", ERR_INTERNAL, __LINE__);
+            }
+
+            if (!variable_data->is_init) {
+                error_exit("Variable is not initialized", ERR_UNDEFINED, __LINE__);
+            }
+
+            break;
+        }
+
+        case AST_BINARY_OP:
+            if (expression->children_count != 2) {
+                error_exit("Invalid binary operation", ERR_OTHER, __LINE__);
+            }
+
+            expression_check(expression->children[0]);
+            expression_check(expression->children[1]);
+            break;
+
+        case AST_UNARY_OP:
+            if (expression->children_count != 1) {
+                error_exit("Invalid unary operation", ERR_OTHER, __LINE__);
+            }
+
+            expression_check(expression->children[0]);
+            break;
+
+        case AST_FUNCTION_CALL:
+            function_check(expression);
+            break;
+
+        case AST_MEMORY_ACCES:
+            // finish after parser finishes
+            break;
+
+        default:
+            error_exit("Invalid expression node", ERR_OTHER, __LINE__);
+    }
+
+    return ERR_NONE;
+}
 
 
 
@@ -393,8 +485,6 @@ static ErrorCode return_check(ASTNode *return_node){
 
 
 //TODO
-// functions declarations
 // EXPRESSION_CHECK , AST_BINARY_OP, AST_UNARY_OP, AST_IDENTIFIER, AST_LITERAL
-// semantic.h
 // finish each group 
 // check its working for extentions

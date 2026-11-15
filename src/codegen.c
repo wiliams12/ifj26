@@ -114,9 +114,21 @@ static void push_double_literal(const char *raw) {
 
 
 static void push_string_literal(const char *raw) {
-
-
-
+	printf("PUSHS string@");
+	if(raw != NULL) {
+		for(int i = 0; i<strlen(raw); i++) {
+			char c = raw[i];
+			if(c <= 32 || c==35 || c==92) {
+				printf("\\%03d", c);
+			}
+			else {
+				putchar(c);
+			}
+		}
+	}
+	
+	putchar('\n');
+	
 }
 
 

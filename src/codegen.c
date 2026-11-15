@@ -84,6 +84,15 @@ static void print_header() {
 }
 
 
+static void pop_args_from_stack(ASTNode *params) {
+	if(params == NULL) return;
+	for(int i = params->children_count - 1; i>=0; i--) {
+		ASTNode *param = params->children[i];
+		printf("POPS LF@%s$%d\n", param->value, param->var_id);
+	}
+}
+
+
 static void gen_function(ASTNode *function) {
 	ASTNode *params = function->children[0];
 	ASTNode *block = function->children[2];

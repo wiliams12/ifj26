@@ -101,6 +101,25 @@ static void print_defvars(ASTNode *block) {
 }
 
 
+static void gen_function_call(ASTNode *call) {
+	if(call == NULL) return;
+
+	for(int i=0; i<call->children_count; i++) {
+		ASTNode *args = call->children[i];
+		if(args->type == AST_ARGUMENT_LIST) {
+			for(int j=0; j<args->children_count; j++) {
+				gen_expression(args->children[j]);
+			}
+		}
+	}
+
+	printf("CALL $%s\n", call->value);
+
+}
+
+
+
+
 
 
 

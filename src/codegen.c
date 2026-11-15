@@ -102,13 +102,37 @@ static void print_defvars(ASTNode *block) {
 
 
 static void push_int_literal(const char *raw) {
-
+	printf("PUSHS int@");
+	if(raw != NULL) {
+		for(int i=0; i<strlen(raw); i++) {
+			if(raw[i] != '_') {
+				putchar(raw[i]);
+			}
+		}
+	}
+	putchar('\n');
 
 }
 
 
 static void push_double_literal(const char *raw) {
+	if(raw == NULL) {
+		printf("PUSHS float@0x0p+0\n");
+		return;
+	}
+	
+	char clean[128];
+	int j = 0;
 
+	for(int i=0; i<strlen(raw) && j < sizeof(clean) - 1; i++) {
+		if(raw[i] != '_' && raw[i] != 'd' && raw[i] != 'D') {
+			clean[j] = raw[i];
+			j++;
+		}
+	}
+	clean[j] = '\0';
+	double value = strtod(clean, NULL);
+	printf("PUSHS float@%a\n" value);
 
 }
 

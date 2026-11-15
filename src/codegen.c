@@ -60,6 +60,7 @@ static void add_var(const char *name, int unique, var_type type) {
 
 static void clear_vars() {
 	var_counter = 0;
+	var_id_counter = 0;
 }
 
 
@@ -77,9 +78,55 @@ static var_info* get_var(const char *name) {
 }
 
 
+static void print_header() {
+	printf(".IFJcode26\n"
+		   "JUMP $main\n");
+}
 
 
+static void gen_function(ASTNode *function) {
+	ASTNode *params = function->children[0];
+	ASTNode *block = function->children[2];
 
+	clear_vars();
+	depth = 0;
+	
+	if(function->is_main) {
+		printf("LABEL $main\n");
+	}
+	else {
+		printf("LABEL $%s\n", function->value);
+	}
+
+	printf("CREATEFRAME\n"
+		   "PUSHFRAME\n");
+
+	for(int i=0; i<params->children_count; i++) {
+		ASTNode *parameter = params->children[i];
+		parameter->var_id = var_id_counter;
+		var_id_counter++;
+		add_var(parameter->value, parameter->var_id, parameter->data_type);
+		printf("DEFVAR LF@%s$%d\n", parameter->value, parameter->var_id);
+	}
+
+	//printf defvars for body of the function
+	
+	pop_args_from_stack(params); //In order or in reverse???? Achtung!!!
+	
+
+	gen_block(block);
+
+	printf("POPFRAME\n");
+
+	if(function->is_main) {
+		printf("CLEARS\n"
+			   "EXIT int@0\n");
+	}
+	else {
+		printf("RETURN\n");
+	}
+
+}
 
 //TODO find out a way to go through all the variables and declare them
 

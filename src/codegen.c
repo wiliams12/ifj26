@@ -8,12 +8,23 @@
 #include <stdlib.h>
 #include <string.h>
 #include "error.h"
+#include "symtable.h"
 #include "codegen.h"
 
 
-typedef 
+#define MAX_LOCAL_VARS 1024
+
+typedef struct {
+	const char *name;
+	int unique;
+	var_type type;
+	//TODO finish
+} var_info;
 
 
+static var_info vars[MAX_LOCAL_VARS];
+static int var_counter = 0;
+// TODO finish (other counters maybe bools)
 
 
 /* Counter for generating unique labels (L_if_1, L_while_cond_2, ...) */
@@ -28,6 +39,35 @@ static int label_counter = 0;
  */
 void create_unique_label(const char *prefix, char *output, size_t out_size) {
 	snprintf(output, out_size, "$%s_%d", prefix, label_counter++);
+}
+
+
+static void add_var(const char *name, int unique, var_type type) {
+	if(name == NULL) return;  /* Look for better alternatives */
+	vars[var_counter].name = name;
+	vars[var_counter].unique = type;
+	vars[var_counter].type = type;
+	var_counter++;
+}
+
+
+
+static void clear_vars() {
+	var_counter = 0;
+}
+
+
+
+static var_info* get_var(const char *name) {
+	if(name == NULL) return; /* Look for better alternatives */
+	var_info* ret = NULL;
+	for(int i = var_counter - 1; i >= 0; i--) {
+		if(strcmp(vars[i].name, name) == 0) {
+			ret = &(vars[i]);
+			break;
+		}
+	}
+	return ret;
 }
 
 

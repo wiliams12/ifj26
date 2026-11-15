@@ -84,6 +84,28 @@ static void print_header() {
 }
 
 
+static void print_defvars(ASTNode *block) {
+	if(block == NULL) return;
+
+	if(block->type == AST_VAR_DECL) {
+			block->var_id = var_id_counter;
+			var_id_counter++;
+			printf("DEFVAR LF@%s$%d\n", block->value, block->var_id);
+	}
+
+
+	for(int i = 0; i < block->children_count; i++) {
+		print_defvars(block->children[i]); //Do recursively to search through the whole block not only the first layer of children
+	}
+
+}
+
+
+
+
+
+
+
 static void pop_args_from_stack(ASTNode *params) {
 	if(params == NULL) return;
 	for(int i = params->children_count - 1; i>=0; i--) {
@@ -91,6 +113,10 @@ static void pop_args_from_stack(ASTNode *params) {
 		printf("POPS LF@%s$%d\n", param->value, param->var_id);
 	}
 }
+
+
+static void gen_block(ASTNode *block);
+
 
 
 static void gen_function(ASTNode *function) {
@@ -118,7 +144,7 @@ static void gen_function(ASTNode *function) {
 		printf("DEFVAR LF@%s$%d\n", parameter->value, parameter->var_id);
 	}
 
-	//printf defvars for body of the function
+	print_defvars(block);
 	
 	pop_args_from_stack(params); //In order or in reverse???? Achtung!!!
 	

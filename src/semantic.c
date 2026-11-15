@@ -237,6 +237,7 @@ static ErrorCode block_check (ASTNode *block){
         }
     
     }
+    scope_stack_pop(&scope_stack);
     return ERR_NONE;
 }
 
@@ -263,7 +264,7 @@ static ErrorCode function_check(ASTNode *called_function){
     data_func_t *function_node_data = (data_func_t *) function_node->data;
 
     //is it builtin?
-    if (called_function->is_builtin) {
+    if (function_node_data->is_builtin) {
         return builtin_function_check(called_function);
     }
 
@@ -273,10 +274,6 @@ static ErrorCode function_check(ASTNode *called_function){
     }
 
     //correct number of arguments lists compared to paramters lists
-    if (called_function->children_count != function_node_data->param_groups_num){ 
-        error_exit("Incorrect number of parameters lists", ERR_ARGUMENTS, __LINE__);
-    }
-
     if ((int)called_function->children_count != function_node_data->param_groups_num){ //(int) bc we are comapring int and ize_t = converted negative int could become a huge number
         error_exit("Incorrect number of parameters lists", ERR_ARGUMENTS, __LINE__);
     }
@@ -292,12 +289,14 @@ static ErrorCode function_check(ASTNode *called_function){
         }
 
         //check the number of arguments in this list
-        if (argument_list->children_count != function_node_data->param_groups[a].param_num) {
+        if ((int)argument_list->children_count != group->param_num) {
             error_exit("Incorrect number of arguments in group", ERR_ARGUMENTS, __LINE__);
         }
 
         //check each argument
-        for (size_t p = 0; p < argument_list->children_count; p++){ 
+        param_t *parameter = group->params;
+
+        for (size_t p = 0; p < argument_list->children_count; p++, parameter = parameter->next){ 
             ASTNode *argument = argument_list->children[p];
                 
             expression_check(argument); //is the argument defined? in a correct scope? 
@@ -313,6 +312,33 @@ static ErrorCode function_check(ASTNode *called_function){
     }   
     return ERR_NONE;
 }
+
+
+static ErrorCode function_body_check(ASTNode *function){
+    if (function == NULL || function->children_count < 3){
+        error_exit("Invalid function node", ERR_INTERNAL, __LINE__);
+    }
+
+    node_t *function_node = symtab_search(symtab, function->value);
+    data_func_t *data = (data_func_t *) function_node->data;
+    current_function = data;
+
+    scope_stack_push(&scope_stack, NULL);
+
+    for (param_group_t *g = data->param_groups; g != NULL; g = g->next){
+        for (param_t *p = g->params; p != NULL; p = p->next){
+            data_var_t *variable = create_variable(p->type, false, true); //parameters are not modifiable (7)
+            scope_stack.top->table = insert_var(scope_stack.top->table, p->name, variable);
+        }
+    }
+
+    block_check(function->children[function->children_count - 1]);
+
+    scope_stack_pop(&scope_stack);
+
+    return ERR_NONE;
+}
+
 
 static ErrorCode builtin_function_check(ASTNode *called_function){
     if (called_function->children_count != 1){
@@ -429,7 +455,7 @@ static ErrorCode return_check(ASTNode *return_node){
 
     //empty return
     if (return_node->children_count == 0) {
-        if (return_node->return_type != TYPE_UNIT) {
+        if (current_function->return_type != TYPE_UNIT) {
             error_exit("Missing return expression", ERR_TYPE, __LINE__);
         }
 
@@ -448,7 +474,7 @@ static ErrorCode return_check(ASTNode *return_node){
         return ERR_NONE;
     }
 
-    if (!type_fits(actual_type != current_function->return_type)) {
+    if (!type_fits(current_function->return_type, actual_type)) {
         error_exit("Incorrect return type", ERR_TYPE, __LINE__);
     }
 
@@ -537,7 +563,25 @@ static ErrorCode expression_check(ASTNode *expression)
 
 
 static ErrorCode get_expression_type( ASTNode *expression, var_type *result_type){
- //TODO
+    if (expression == NULL || result_type == NULL) {
+        error_exit("Invalid expression type request", ERR_INTERNAL, __LINE__);
+    }
+
+    *result_type = TYPE_UNKNOWN;
+
+    switch (expression->type) {
+
+        case AST_LITERAL:
+        case AST_IDENTIFIER:
+        case AST_FUNCTION_CALL:
+        case AST_UNARY_OP:
+        case AST_BINARY_OP:
+        case AST_MEMBER_ACCESS:
+
+        default:
+            error_exit("Invalid expression node", ERR_INTERNAL, __LINE__);
+    }
+    return ERR_NONE;
 }
 
 
@@ -547,7 +591,7 @@ static ErrorCode get_expression_type( ASTNode *expression, var_type *result_type
 
 static ErrorCode statement_check(ASTNode *statement){
     if (statement == NULL){
-        error_exit("Invalid statement node", ERR_INTERNAL, __LINE);
+        error_exit("Invalid statement node", ERR_INTERNAL, __LINE__);
     }
 
      switch (statement->type){
@@ -564,7 +608,7 @@ static ErrorCode statement_check(ASTNode *statement){
             break;
         }
 
-        case AST_VAR_DECL:
+        case AST_VAR_DECL:{
             if (statement->value == NULL || statement->children_count != 2) {
                 error_exit("Invalid variable declaration", ERR_INTERNAL, __LINE__);
             }
@@ -601,7 +645,7 @@ static ErrorCode statement_check(ASTNode *statement){
             scope_stack.top->table = insert_var(scope_stack.top->table, statement->value, variable);
            
             break;
-        
+        }
 
         case AST_ASSIGNMENT:{
             if (statement->value == NULL || statement->children_count != 1) {
@@ -615,7 +659,7 @@ static ErrorCode statement_check(ASTNode *statement){
 
             data_var_t *variable = (data_var_t *) variable_node->data;
             if (!variable->is_modifiable) {
-                error_exit("Assignment to an immutable variable", ERR_INTERNAL, __LINE__);
+                error_exit("Assignment to an immutable variable", ERR_ASSIGN, __LINE__);
             }
 
             var_type assignment_type;
@@ -636,6 +680,7 @@ static ErrorCode statement_check(ASTNode *statement){
 }
 
 
+// cycle check 
 
 
 
@@ -643,10 +688,37 @@ static ErrorCode statement_check(ASTNode *statement){
 
 
 
+
+
+
+
+
+
+//*******************/
+// 3. entry point //
+//*******************/
+
+ErrorCode semantic_analyze(ASTNode *program){
+    if (program == NULL){
+        error_exit("Invalid program node", ERR_INTERNAL, __LINE__);
+    }
+
+    scope_stack_init(&scope_stack);
+    current_function = NULL;
+    symtab = init_builtin_func(NULL);
+
+    collect_functions(program);
+
+    for (size_t i = 0; i < program->children_count; i++){
+        function_body_check(program->children[i]);
+    }
+
+    current_function = NULL;
+    return ERR_NONE;
+}
 
 
 
 //todo
 //cycle check
-//statement check
-//final semantic call
+// get expression type

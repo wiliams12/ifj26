@@ -17,7 +17,7 @@
 
 typedef struct {
 	const char *name;
-	int unique;
+	int id;
 	int depth;
 	var_type type;
 	//TODO finish
@@ -47,10 +47,10 @@ void create_unique_label(const char *prefix, char *output, size_t out_size) {
 }
 
 
-static void add_var(const char *name, int unique, var_type type) {
+static void add_var(const char *name, int id, var_type type) {
 	if(name == NULL) return;  /* Look for better alternatives */
 	vars[var_counter].name = name;
-	vars[var_counter].unique = type;
+	vars[var_counter].id = id;
 	vars[var_counter].type = type;
 	vars[var_counter].depth = depth;
 	var_counter++;
@@ -101,6 +101,31 @@ static void print_defvars(ASTNode *block) {
 }
 
 
+static void push_int_literal(const char *raw) {
+
+
+}
+
+
+static void push_double_literal(const char *raw) {
+
+
+}
+
+
+static void push_string_literal(const char *raw) {
+
+
+
+}
+
+
+
+
+static void gen_expression(ASTNode *expr);
+
+
+
 static void gen_function_call(ASTNode *call) {
 	if(call == NULL) return;
 
@@ -119,8 +144,52 @@ static void gen_function_call(ASTNode *call) {
 
 
 
+static void gen_expression(ASTNode *expr) {
+	if(expr == NULL) return;
+
+	switch(expr->type) {
+
+		case AST_LITERAL:
+			if(strcmp(expr->value, "()") == 0 || expr->value == NULL || expr->data_type == TYPE_UNIT) {
+				printf("PUSHS nil@nil\n");
+			}
+			else if(expr->data_type == TYPE_INT) {
+				push_int_literal(expr->value);
+			}
+			else if(expr->data_type == TYPE_DOUBLE) {
+				push_double_literal(expr->value);
+			}
+			else if(expr->data_type == TYPE_STRING) {
+				push_string_literal(expr->value);
+			}
+			else if(expr->data_type == TYPE_BOOL) {
+				printf("PUSHS bool@%s\n", expr->value);
+			}
+			break;
 
 
+		case AST_IDENTIFIER: {
+			var_info *var = get_var(expr->value);
+			if(var != NULL) {
+				printf("PUSHS LF@%s$%d\n", var->name, var->id);
+			}
+			else {
+				printf("PUSHS LF@%s\n", expr->value);
+			}
+			break;
+		}
+
+		case AST_FUNCTION_CALL:
+			gen_function_call(expr);
+			break;
+
+		//TODO FINISH
+
+		default:
+			break;
+	}
+
+}
 
 
 

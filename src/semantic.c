@@ -10,8 +10,13 @@
 #include "symtable.h"
 
 
+//*****************/
 // declarations //
+//*****************/
 
+static symtab_t symtab = NULL;
+static scope_stack_t scope_stack;
+static data_func_t *current_function = NULL; 
 
 // function collection
 static var_type convert_type(const char *name);
@@ -32,25 +37,50 @@ static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index, var_ty
 static ErrorCode expression_check(ASTNode *expression);
 static ErrorCode get_expression_type( ASTNode *expression, var_type *result_type);
 
-
-// 1. function collection //
+// helper functions
 
 static var_type convert_type(const char *name) {
-    if (name == NULL) error_exit("Missing parameter type", ERR_TYPE, __LINE__);
+    if (name == NULL) return TYPE_UNKNOWN;
     if (strcmp(name, "Int") == 0)    return TYPE_INT;
     if (strcmp(name, "Double") == 0) return TYPE_DOUBLE;
     if (strcmp(name, "String") == 0) return TYPE_STRING;
     if (strcmp(name, "Unit") == 0)   return TYPE_UNIT;
     if (strcmp(name, "Boolean") == 0) return TYPE_BOOL;
     error_exit("Invalid parameter type", ERR_TYPE, __LINE__);
-
     return TYPE_UNKNOWN;
 }
+
+static bool type_fits(var_type expected, var_type actual){
+    if (expected == TYPE_ANY) return true;
+    if (expected == actual) return true;
+    return expected == TYPE_DOUBLE && actual == TYPE_INT;
+}
+
+// made by claude, differenciate between string, bool, int and double literal
+static var_type literal_type(const char *value){
+    if (strcmp(value, "true") == 0 || strcmp(value, "false") == 0) return TYPE_BOOL;
+
+    bool only_digits = (value[0] != '\0');
+    bool looks_numeric = (value[0] >= '0' && value[0] <= '9') || value[0] == '.';
+    for (const char *c = value; *c != '\0'; c++){
+        if ((*c < '0' || *c > '9') && *c != '_') only_digits = false;
+        if (strchr("0123456789_.eE+-dD", *c) == NULL) looks_numeric = false;
+    }
+
+    if (only_digits) return TYPE_INT;
+    if (looks_numeric) return TYPE_DOUBLE;
+    return TYPE_STRING;
+}
+
+//***************************/
+// 1. function collection //
+//***************************/
+
 
 static ErrorCode collect_functions  (ASTNode *program){
 
     if (program == NULL ||  program->type != AST_PROGRAM )  {
-        error_exit("Program node error", ERR_OTHER, __LINE__);
+        error_exit("Program node error", ERR_INTERNAL, __LINE__);
     }
     for (size_t i = 0; i < program->children_count; i++){
 
@@ -68,13 +98,13 @@ static ErrorCode collect_functions  (ASTNode *program){
 
         //initializating an empty function
         data_func_t *data = NULL;
-        data = create_function(TYPE_UNKNOWN); //TODO add type unknown to var_type in symtable.h
+        data = create_function(TYPE_UNKNOWN); //TODO(team) add type unknown to var_type in symtable.h
         
         if (data == NULL) {
             error_exit("Function allocation failed", ERR_OTHER, __LINE__);
         }
 
-        data->node = function;
+        data->node = function; //TODO(team) add `struct ASTNode *node;` to data_func_t -> which node is this function - called from block or program child?
         data->is_main = function->is_main;
         data->is_defined = true;
 
@@ -117,13 +147,18 @@ static ErrorCode collect_functions  (ASTNode *program){
 
                         ASTNode *previous_param = previous_group->children[k];
                         if (previous_param == NULL || param->value == NULL|| previous_param->value == NULL) {
-                            error_exit("Paramater names not defined", ERR_UNDEFINED, __LINE__);
+                            error_exit("Paramater names not defined", ERR_INTERNAL, __LINE__);
                         }
                         if (strcmp(param->value, previous_param->value) == 0){
                             error_exit("Redefined parameter name", ERR_REDEFINED, __LINE__);
                         }
                     }
                 }
+            
+            var_type parameter_type = convert_type(param_type->value);
+            if (parameter_type == TYPE_UNKNOWN) {
+                error_exit("Missing parameter type", ERR_INTERNAL, __LINE__);
+            }
 
             add_param_to_group (param_group, param->value, convert_type(param_type->value));
             }
@@ -154,7 +189,9 @@ static ErrorCode collect_functions  (ASTNode *program){
 }
 
 
+//***********************/
 // 2. block checking //
+//***********************/
 
 
 static ErrorCode block_check (ASTNode *block){
@@ -162,6 +199,9 @@ static ErrorCode block_check (ASTNode *block){
     if (block == NULL || block->type != AST_BLOCK) {
         error_exit("Block node error", ERR_OTHER, __LINE__);
     }
+
+    // each block has its own scope, block checks are called for functions, if, while and for cycles
+    scope_stack_push(&scope_stack, NULL);
 
     for (size_t i = 0; i < block->children_count; i++){
         ASTNode *statement = block->children[i];
@@ -180,14 +220,14 @@ static ErrorCode block_check (ASTNode *block){
                 break;
             
             case AST_VAR_DECL:
-            case AST_ASSIGMENT:
+            case AST_ASSIGNMENT:
             case AST_EXPRESSION_STATEMENT:
                 statement_check(statement);
                 break;
             
             case AST_IF:
             case AST_WHILE:
-            case AST_FOR:
+            case AST_FOR: //TODO(team)addthis for CONTROL
                 cycle_check(statement);
                 break;
 
@@ -201,7 +241,7 @@ static ErrorCode block_check (ASTNode *block){
 }
 
 
-// function check //
+// function check
 
 
 static ErrorCode function_check(ASTNode *called_function){
@@ -209,23 +249,23 @@ static ErrorCode function_check(ASTNode *called_function){
         error_exit("Invalid function call", ERR_OTHER, __LINE__);
     }
 
+    node_t *function_node = symtab_search(symtab, called_function->value);
+
+    //does the function exist 
+    if (function_node == NULL){
+        error_exit ("Function doesn't exist", ERR_UNDEFINED, __LINE__);
+    }
+    
+    if (function_node->type != FUNCTION) {
+        error_exit("Symbol is not a function", ERR_UNDEFINED, __LINE__);
+    }
+
+    data_func_t *function_node_data = (data_func_t *) function_node->data;
+
     //is it builtin?
     if (called_function->is_builtin) {
         return builtin_function_check(called_function);
     }
-
-    node_t *function_node = symtab_search(symtab, called_function->value);
-        
-    //does the function exist 
-    if (function_node == NULL && called_function->is_builtin == false){
-        error_exit ("Function doesn't exist", ERR_UNDEFINED, __LINE__);
-    }
-
-    if (function_node->type != FUNCTION) {
-        error_exit("Symbol is not a function", ERR_UNDEFINED, __LINE__);
-    }
-        
-    data_func_t *function_node_data = (data_func_t *) function_node->data;
 
     //is function defined
     if (!function_node_data->is_defined){
@@ -237,8 +277,14 @@ static ErrorCode function_check(ASTNode *called_function){
         error_exit("Incorrect number of parameters lists", ERR_ARGUMENTS, __LINE__);
     }
 
+    if ((int)called_function->children_count != function_node_data->param_groups_num){ //(int) bc we are comapring int and ize_t = converted negative int could become a huge number
+        error_exit("Incorrect number of parameters lists", ERR_ARGUMENTS, __LINE__);
+    }
+
     //corect type of arguments in each argument list
-    for (size_t a = 0; a < called_function->children_count; a++){ //go through arg lists
+    param_group_t *group = function_node_data->param_groups;
+
+    for (size_t a = 0; a < called_function->children_count; a++, group = group->next){ //go through arg lists
         ASTNode *argument_list = called_function->children[a];
 
         if (argument_list == NULL || argument_list->type != AST_ARGUMENT_LIST) {
@@ -260,7 +306,7 @@ static ErrorCode function_check(ASTNode *called_function){
 
             var_type parameter_type = function_node_data->param_groups[a].params[p].type;
 
-            if (argument_type != parameter_type) {
+            if (!type_fits(parameter->type, argument_type)) {
                 error_exit("Incorrect argument type", ERR_ARGUMENTS, __LINE__);
             }
         }
@@ -285,11 +331,14 @@ static ErrorCode builtin_function_check(ASTNode *called_function){
 
         // any type is accepted
         expression_check(arguments->children[0]);
+        var_type argument_type;
+        get_expression_type(arguments->children[0], &argument_type);
     }
 
     else if (strcmp(called_function->value, "readLine") == 0 ||
              strcmp(called_function->value, "readInt") == 0 ||
-             strcmp(called_function->value, "readDouble") == 0) {
+             strcmp(called_function->value, "readDouble") == 0 ||
+             strcmp(called_function->value, "readBoolean") == 0) {
 
         if (count != 0) {
             error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
@@ -352,7 +401,8 @@ static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index, var_ty
     expression_check(argument);
     get_expression_type(argument, &actual_type);
 
-    if (actual_type != expected_type) {
+    // again, int must allow double
+    if (!type_fits(expected_type, actual_type)) {
         error_exit("Incorrect built-in argument type", ERR_ARGUMENTS, __LINE__);
     }
 
@@ -360,13 +410,21 @@ static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index, var_ty
 }
 
 
-// return check //
+// return check
 
 
 static ErrorCode return_check(ASTNode *return_node){
 
     if (return_node == NULL || return_node->type != AST_RETURN || return_node->children_count > 1) {
         error_exit("Invalid return statement", ERR_OTHER, __LINE__);
+    }
+
+     if (current_function == NULL) {
+        error_exit("Return outside of a function", ERR_INTERNAL, __LINE__);
+    }
+
+    if (current_function->return_type == TYPE_UNKNOWN) {
+        error_exit("Return requires an explicit return type", ERR_TYPE, __LINE__);
     }
 
     //empty return
@@ -386,7 +444,11 @@ static ErrorCode return_check(ASTNode *return_node){
     var_type actual_type;
     get_expression_type(expression, &actual_type);
 
-    if (actual_type != current_function->return_type) {
+    if (current_function->return_type == TYPE_UNIT) {
+        return ERR_NONE;
+    }
+
+    if (!type_fits(actual_type != current_function->return_type)) {
         error_exit("Incorrect return type", ERR_TYPE, __LINE__);
     }
 
@@ -394,7 +456,7 @@ static ErrorCode return_check(ASTNode *return_node){
 }
 
 
-// expression check //
+// expression check
 
 
 static ErrorCode expression_check(ASTNode *expression)
@@ -406,10 +468,6 @@ static ErrorCode expression_check(ASTNode *expression)
     switch (expression->type) {
 
         case AST_LITERAL:
-            //literal is valid if its value is present
-            if (expression->value == NULL) {
-                error_exit("Invalid literal", ERR_OTHER, __LINE__);
-            }
             break;
 
         case AST_IDENTIFIER: {
@@ -461,15 +519,120 @@ static ErrorCode expression_check(ASTNode *expression)
             function_check(expression);
             break;
 
-        case AST_MEMORY_ACCES:
-            // finish after parser finishes
+        case AST_MEMBER_ACCESS:
+            if (expression->children_count != 1) {
+                error_exit("Invalid member access", ERR_INTERNAL, __LINE__);
+            }
+
+            expression_check(expression->children[0]);
+            break;
             break;
 
         default:
-            error_exit("Invalid expression node", ERR_OTHER, __LINE__);
+            error_exit("Invalid expression node", ERR_INTERNAL, __LINE__);
     }
 
     return ERR_NONE;
+}
+
+
+static ErrorCode get_expression_type( ASTNode *expression, var_type *result_type){
+ //TODO
+}
+
+
+
+// statement check
+
+
+static ErrorCode statement_check(ASTNode *statement){
+    if (statement == NULL){
+        error_exit("Invalid statement node", ERR_INTERNAL, __LINE);
+    }
+
+     switch (statement->type){
+
+        case AST_EXPRESSION_STATEMENT: {
+            if (statement->children_count != 1) {
+                error_exit("Invalid expression statement", ERR_INTERNAL, __LINE__);
+            }
+
+            var_type type;
+            expression_check(statement->children[0]);
+            get_expression_type(statement->children[0], &type);
+            
+            break;
+        }
+
+        case AST_VAR_DECL:
+            if (statement->value == NULL || statement->children_count != 2) {
+                error_exit("Invalid variable declaration", ERR_INTERNAL, __LINE__);
+            }
+
+            var_type init_type;
+            expression_check(statement->children[1]);
+            get_expression_type(statement->children[1], &init_type);
+
+            var_type declared_type = convert_type(statement->children[0]->value);
+            var_type variable_type = init_type;
+
+            if (declared_type != TYPE_UNKNOWN) {
+                if (!type_fits(declared_type, init_type)) {
+                    error_exit("Initializer does not match the declared type", ERR_TYPE, __LINE__);
+                }
+                
+                variable_type = declared_type;
+            }
+
+            if (variable_type == TYPE_UNKNOWN) {
+                error_exit("Cannot deduce the variable type", ERR_TYPE, __LINE__);
+            }
+
+            // scope check
+            if (scope_stack.top == NULL) {
+                error_exit("No active scope", ERR_INTERNAL, __LINE__);
+            }
+
+            if (symtab_search(scope_stack.top->table, statement->value) != NULL) {
+                error_exit("Variable redefined in the same scope", ERR_REDEFINED, __LINE__);
+            }
+
+            data_var_t *variable = create_variable(variable_type, statement->is_mutable, true);
+            scope_stack.top->table = insert_var(scope_stack.top->table, statement->value, variable);
+           
+            break;
+        
+
+        case AST_ASSIGNMENT:{
+            if (statement->value == NULL || statement->children_count != 1) {
+                error_exit("Invalid assignment", ERR_INTERNAL, __LINE__);
+            }
+
+            node_t *variable_node = scope_stack_search(&scope_stack, statement->value);
+            if (variable_node == NULL || variable_node->type != VARIABLE) {
+                error_exit("Assignment to an undefined variable", ERR_UNDEFINED, __LINE__);
+            }
+
+            data_var_t *variable = (data_var_t *) variable_node->data;
+            if (!variable->is_modifiable) {
+                error_exit("Assignment to an immutable variable", ERR_INTERNAL, __LINE__);
+            }
+
+            var_type assignment_type;
+            expression_check(statement->children[0]);
+            get_expression_type(statement->children[0], &assignment_type);
+
+            if (!type_fits(variable->type, assignment_type)){
+                error_exit("Assigned uncompatible type", ERR_TYPE, __LINE__);
+            }
+            }
+            break;
+
+        default:
+            error_exit("Unexpected statement", ERR_INTERNAL, __LINE__);
+    }
+    return ERR_NONE;
+
 }
 
 
@@ -483,8 +646,7 @@ static ErrorCode expression_check(ASTNode *expression)
 
 
 
-
-//TODO
-// EXPRESSION_CHECK , AST_BINARY_OP, AST_UNARY_OP, AST_IDENTIFIER, AST_LITERAL
-// finish each group 
-// check its working for extentions
+//todo
+//cycle check
+//statement check
+//final semantic call

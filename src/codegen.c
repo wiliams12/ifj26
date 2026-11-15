@@ -132,7 +132,7 @@ static void push_double_literal(const char *raw) {
 	}
 	clean[j] = '\0';
 	double value = strtod(clean, NULL);
-	printf("PUSHS float@%a\n" value);
+	printf("PUSHS float@%a\n", value);
 
 }
 

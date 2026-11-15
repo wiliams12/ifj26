@@ -11,6 +11,11 @@
 #include "codegen.h"
 
 
+typedef 
+
+
+
+
 /* Counter for generating unique labels (L_if_1, L_while_cond_2, ...) */
 static int label_counter = 0;
 

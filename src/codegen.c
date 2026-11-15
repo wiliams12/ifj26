@@ -115,6 +115,43 @@ static void pop_args_from_stack(ASTNode *params) {
 }
 
 
+
+static void gen_func_part(ASTNode *func_part) {
+	if(func_part == NULL) return;
+
+	switch(func_part->type) {
+		case AST_FUNCTION_CALL:
+			gen_function_call(func_part);
+			break;
+
+		case AST_VAR_DECL: {
+			ASTNode *expression = func_part->children[1];
+			gen_expression(expression);
+
+			if(func_part->data_type == TYPE_DOUBLE && expression->data_type == TYPE_INT) {
+				printf("INT2FLOATS\n");
+			}
+
+			var_type final = (func_part->data_type != TYPE_ANY) ? func_part->data_type : expression->data_type;
+			add_var(func_part->value, func_part->var_id, final);
+
+			printf("POPS LF@%s$%d\n", func_part->value, func_part->var_id);
+			break;
+		}
+
+
+
+
+		default:
+			break;
+		}
+
+
+}
+
+
+
+
 static void gen_block(ASTNode *block) {
 	if(block == NULL) return;
 

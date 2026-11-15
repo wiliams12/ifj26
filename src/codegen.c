@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "ast.h"
 #include "error.h"
 #include "symtable.h"
 #include "codegen.h"
@@ -17,6 +18,7 @@
 typedef struct {
 	const char *name;
 	int unique;
+	int depth;
 	var_type type;
 	//TODO finish
 } var_info;
@@ -24,6 +26,9 @@ typedef struct {
 
 static var_info vars[MAX_LOCAL_VARS];
 static int var_counter = 0;
+static int var_id_counter = 0;
+static int depth;
+
 // TODO finish (other counters maybe bools)
 
 
@@ -47,6 +52,7 @@ static void add_var(const char *name, int unique, var_type type) {
 	vars[var_counter].name = name;
 	vars[var_counter].unique = type;
 	vars[var_counter].type = type;
+	vars[var_counter].depth = depth;
 	var_counter++;
 }
 
@@ -59,7 +65,7 @@ static void clear_vars() {
 
 
 static var_info* get_var(const char *name) {
-	if(name == NULL) return; /* Look for better alternatives */
+	if(name == NULL) return NULL; /* Look for better alternatives */
 	var_info* ret = NULL;
 	for(int i = var_counter - 1; i >= 0; i--) {
 		if(strcmp(vars[i].name, name) == 0) {
@@ -74,9 +80,22 @@ static var_info* get_var(const char *name) {
 
 
 
+
 //TODO find out a way to go through all the variables and declare them
 
 
+void generate_code(ASTNode *root, symtab_t global_symtable) {
+	if(root == NULL || root->type != AST_PROGRAM) return; /* Am I sure? */
 
+	print_header();
+
+	for(int i = 0; i < root->children_count; i++) {
+		ASTNode *child = root->children[i];
+		if (child->type == AST_FUNCTION) {
+			gen_function(child);
+		}
+	}
+
+}
 
 

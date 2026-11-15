@@ -115,7 +115,23 @@ static void pop_args_from_stack(ASTNode *params) {
 }
 
 
-static void gen_block(ASTNode *block);
+static void gen_block(ASTNode *block) {
+	if(block == NULL) return;
+
+	depth++;
+
+	for(int i=0; i < block->children_count; i++) {
+		ASTNode *func_part = block->children[i];
+		gen_func_part(func_part);
+
+	}
+
+	while(var_counter > 0 && vars[var_counter - 1].depth == depth) {
+		var_counter--;
+	}
+	depth--;
+
+}
 
 
 

@@ -553,7 +553,6 @@ static ErrorCode expression_check(ASTNode *expression)
 
             expression_check(expression->children[0]);
             break;
-            break;
 
         default:
             error_exit("Invalid expression node", ERR_INTERNAL, __LINE__);
@@ -572,16 +571,235 @@ static ErrorCode get_expression_type( ASTNode *expression, var_type *result_type
 
     switch (expression->type) {
 
-        case AST_LITERAL:
-        case AST_IDENTIFIER:
-        case AST_FUNCTION_CALL:
-        case AST_UNARY_OP:
-        case AST_BINARY_OP:
-        case AST_MEMBER_ACCESS:
+        case AST_LITERAL:{
+            *result_type(literal_type(expression->value));
+            }
+
+            break;
+
+        case AST_IDENTIFIER:{
+            if (expression->value == NULL) {
+                error_exit("Invalid identifier", ERR_INTERNAL, __LINE__);
+            }
+
+            node_t *variable_node = scope_stack_search(&scope_stack, expression->value);
+
+            if (variable_node == NULL || variable_node->type != VARIABLE) {
+                error_exit("Undefined variable", ERR_UNDEFINED, __LINE__);
+            }
+
+            data_var_t *variable_data = (data_var_t *)variable_node->data;
+
+            if (variable_data == NULL) {
+                error_exit("Invalid variable data", ERR_INTERNAL, __LINE__);
+            }
+
+            *result_type = variable_data->type;
+            }
+
+            break;
+
+        case AST_FUNCTION_CALL:{
+
+            if (expression->value == NULL) {
+                error_exit("Invalid function call", ERR_INTERNAL, __LINE__);
+            }
+
+            node_t *function_node = symtab_search(symtab, expression->value);
+
+            if (function_node == NULL || function_node->type != FUNCTION) {
+                error_exit("Undefined function", ERR_UNDEFINED, __LINE__);
+            }
+
+            data_func_t *function_data = (data_func_t *)function_node->data;
+
+            if (function_data == NULL) {
+                error_exit("Invalid function data", ERR_INTERNAL, __LINE__);
+            }
+
+            *result_type = function_data->return_type;
+            }
+
+            break;
+
+        case AST_UNARY_OP:{
+            if (expression->children_count != 1 ||
+                expression->children[0] == NULL ||
+                expression->value == NULL) {
+                error_exit("Invalid unary operation", ERR_INTERNAL, __LINE__);
+            }
+
+            var_type operand_type;
+
+            get_expression_type(expression->children[0], &operand_type);
+
+            if (strcmp(expression->value, "!") == 0) {
+                if (operand_type != TYPE_BOOL) {
+                    error_exit("Logical NOT ("!") requires Boolean operand", ERR_TYPE, __LINE__);
+                }
+
+                *result_type = TYPE_BOOL;
+            }
+
+            else if (strcmp(expression->value, "+") == 0 ||
+                     strcmp(expression->value, "-") == 0) {
+
+                if (operand_type != TYPE_INT &&
+                    operand_type != TYPE_DOUBLE) {
+                    error_exit("Unary arithmetic requires numeric operand", ERR_TYPE, __LINE__);
+                }
+
+                *result_type = operand_type;
+            }
+            else {
+                error_exit("Unknown unary operator", ERR_INTERNAL, __LINE__);
+            }
+
+            break;
+        }
+
+        case AST_BINARY_OP:{
+            if (expression->children_count != 2 ||
+                expression->children[0] == NULL ||
+                expression->children[1] == NULL ||
+                expression->value == NULL) {
+                error_exit("Invalid binary operation", ERR_INTERNAL, __LINE__);
+            }
+
+            var_type left_type;
+            var_type right_type;
+
+            get_expression_type(expression->children[0], &left_type);
+            get_expression_type(expression->children[1], &right_type);
+
+            const char *op = expression->value;
+
+            //addition
+            if (strcmp(op, "+") == 0) {
+
+                // string
+                if (left_type == TYPE_STRING && right_type == TYPE_STRING) {
+                    *result_type = TYPE_STRING;
+                }
+
+                // numeric
+                else if ((left_type == TYPE_INT || left_type == TYPE_DOUBLE) &&
+                         (right_type == TYPE_INT || right_type == TYPE_DOUBLE)) {
+
+                    *result_type = (left_type == TYPE_DOUBLE || right_type == TYPE_DOUBLE) ? TYPE_DOUBLE : TYPE_INT;
+                }
+                else {
+                    error_exit("Incompatible operands for addition", ERR_TYPE, __LINE__);
+                }
+            }
+
+            //substraction, multiplication, devision
+            else if (strcmp(op, "-") == 0 || strcmp(op, "*") == 0 || strcmp(op, "/") == 0) {
+                if ((left_type == TYPE_INT || left_type == TYPE_DOUBLE) &&
+                   (right_type == TYPE_INT || right_type == TYPE_DOUBLE)){
+
+                    *result_type = ((left_type == TYPE_DOUBLE || right_type == TYPE_DOUBLE) ? TYPE_DOUBLE : TYPE_INT;)
+                } else {
+                    error_exit("Substraction, multiplication and devision requires numeric opperands", ERR_TYPE, __LINE__);
+                }
+
+            }
+
+            //relations
+            else if (strcmp(op, "<") == 0 || strcmp(op, ">") == 0 ||
+                     strcmp(op, "<=") == 0 || strcmp(op, ">=") == 0) {
+
+                bool both_numeric = (left_type == TYPE_INT || left_type == TYPE_DOUBLE) &&
+                                    (right_type == TYPE_INT || right_type == TYPE_DOUBLE);
+
+                bool both_strings = left_type == TYPE_STRING && right_type == TYPE_STRING;
+
+                if (!both_numeric && !both_strings) {
+                    error_exit("Incompatible operands for comparison", ERR_TYPE, __LINE__);
+                }
+
+                *result_type = TYPE_BOOL;
+            }
+
+            //equality
+            else if (strcmp(op, "==") == 0 || strcmp(op, "!=") == 0) {
+
+                bool both_numeric = (left_type == TYPE_INT || left_type == TYPE_DOUBLE) &&
+                                    (right_type == TYPE_INT || right_type == TYPE_DOUBLE);
+
+                if (left_type != right_type && !both_numeric) {
+                    error_exit("Incompatible operands for equality", ERR_TYPE, __LINE__);
+                }
+
+                *result_type = TYPE_BOOL;
+            }
+
+            //logical (boolthen)
+            else if (strcmp(op, "&&") == 0 || strcmp(op, "||") == 0) {
+
+                if (left_type != TYPE_BOOL || right_type != TYPE_BOOL) {
+                    error_exit("Logical operators require Boolean operands", ERR_TYPE, __LINE__);
+                }
+
+                *result_type = TYPE_BOOL;
+            }
+
+            else {
+                error_exit("Unknown binary operator", ERR_INTERNAL, __LINE__);
+            }
+
+            break;
+        }
+
+        //valmem
+        case AST_MEMBER_ACCESS:{
+             if (expression->children_count != 1 || expression->children[0] == NULL || expression->value == NULL) {
+                error_exit("Invalid member access", ERR_INTERNAL, __LINE__);
+            }
+            
+            var_type receiver_type;
+            get_expression_type(expression->children[0], &receiver_type);
+
+            if (strcmp(expression->value, "toString") == 0) {
+                *result_type = TYPE_STRING;
+            }
+
+            else if (strcmp(expression->value, "toInt") == 0) {
+                if (receiver_type != TYPE_DOUBLE) {
+                    error_exit("toInt requires Double receiver", ERR_TYPE, __LINE__);
+                }
+
+                *result_type = TYPE_INT;
+            }
+
+            else if (strcmp(expression->value, "floor") == 0) {
+                if (receiver_type != TYPE_DOUBLE) {
+                    error_exit("floor requires Double receiver", ERR_TYPE, __LINE__);
+                }
+
+                *result_type = TYPE_DOUBLE;
+            }
+
+            else if (strcmp(expression->value, "length") == 0) {
+                if (receiver_type != TYPE_STRING) {
+                    error_exit("length requires String receiver", ERR_TYPE, __LINE__);
+                }
+
+                *result_type = TYPE_INT;
+            }
+
+            else {
+                error_exit("Unknown member", ERR_UNDEFINED, __LINE__);
+            }
+
+            break;
+        }
 
         default:
             error_exit("Invalid expression node", ERR_INTERNAL, __LINE__);
     }
+
+    expression->data_type = *result_type;
     return ERR_NONE;
 }
 

@@ -28,6 +28,8 @@ static var_info vars[MAX_LOCAL_VARS];
 static int var_counter = 0;
 static int var_id_counter = 0;
 static int depth;
+static bool current_func_is_main = false;
+static var_type current_func_ret_type = TYPE_UNKNOWN;
 
 // TODO finish (other counters maybe bools)
 
@@ -435,13 +437,27 @@ static void pop_args_from_stack(ASTNode *params) {
 
 
 
+static void gen_for(ASTNode *node, bool keep_value) {
+
+
+
+
+}
+
+
+
 static void gen_func_part(ASTNode *func_part, bool keep_value) {
 	if(func_part == NULL) return;
 
 	switch(func_part->type) {
+
 		case AST_FUNCTION_CALL:
 			gen_function_call(func_part);
+			if(!keep_value) {
+				printf("POPS GF@__TRASH\n");
+			}
 			break;
+
 
 		case AST_VAR_DECL: {
 			ASTNode *expression = func_part->children[1];
@@ -458,7 +474,118 @@ static void gen_func_part(ASTNode *func_part, bool keep_value) {
 			break;
 		}
 
+		
+		case AST_ASSIGNMENT: {
+			var_info *var = get_var(func_part->value);
+			ASTNode *expr = func_part->children[0];
+			gen_expression(expr);
 
+			if(var != NULL && var->type == TYPE_DOUBLE && expr->data_type == TYPE_INT) {
+				printf("INT2FLOATS\n");
+			}
+			if(var != NULL) {
+				printf("POPS LF@%s$%d\n", var->name, var->id);
+			}
+			else {
+				printf("POPS LF@%s\n", func_part->value);
+			}
+			break;
+		}
+
+
+
+		case AST_EXPRESSION_STATEMENT:
+			gen_expression(func_part->children[0]);
+			if(!keep_value) {
+				printf("POPS GF@__TRASH\n");
+			}
+			break;
+
+		
+		case AST_RETURN:
+			if(current_func_is_main) {
+				if(func_part->children_count > 0) {
+					gen_expression(func_part->children[0]);
+					printf("POPS GF@__TRASH\n");
+				}
+				printf( "POPFRAME\n"
+						"CLEARS\n"
+						"EXIT int@0\n");
+			}
+			else {
+				if(func_part->children_count == 0 || current_func_ret_type == TYPE_UNIT) {
+					if(func_part->children_count > 0) {
+						gen_expression(func_part->children[0]);
+						printf("POPS GF@__TRASH\n");
+					}
+					printf("PUSHS nil@nil\n");
+				}
+				else {
+					gen_expression(func_part->children[0]);
+					if(current_func_ret_type == TYPE_DOUBLE && func_part->children[0]->data_type == TYPE_INT) {
+						printf("INT2FLOATS\n");
+					}
+				}
+				printf( "POPFRAME\n"
+						"RETURN\n");
+			}
+			break;
+
+
+
+		case AST_IF: {
+			char lbl_else[64], lbl_end[64];
+			create_unique_label("if_else", lbl_else, sizeof(lbl_else));
+			create_unique_label("if_end", lbl_end, sizeof(lbl_end));
+
+			gen_expression(func_part->children[0]);
+			printf( "PUSHS bool@true\n"
+					"JUMPIFNEQS %s\n", lbl_else);
+
+			gen_block(func_part->children[1], keep_value);
+			if(keep_value && func_part->data_type == TYPE_DOUBLE && func_part->children[1]->data_type == TYPE_INT) {
+				printf("INT2FLOATS\n");
+			}
+			printf("JUMP %s\n", lbl_end);
+
+
+
+			printf("LABEL %s\n", lbl_else);
+			gen_block(func_part->children[2], keep_value);
+			if(keep_value && func_part->data_type == TYPE_DOUBLE && func_part->children[2]->data_type == TYPE_INT) {
+				printf("INT2FLOATS\n");
+			}
+			printf("LABEL %s\n", lbl_end);
+
+			break;
+
+
+
+		case AST_WHILE: {
+			char lbl_beg[64], lbl_end[64];
+			create_unique_label("while_beg", lbl_beg, sizeof(lbl_beg));
+			create_unique_label("while_end", lbl_end, sizeof(lbl_end));
+
+			printf("LABEL %s\n", lbl_beg);
+			gen_expression(func_part->children[0]);
+			printf( "PUSHS bool@true\n"
+					"JUMPIFNEQS %s\n", lbl_end);
+
+			gen_block(func_part->children[1], false);
+			printf( "JUMP %s\n"
+					"LABEL %s\n", lbl_beg, lbl_end);
+
+			/* push nil? */
+
+			break;
+		}
+
+
+
+		case AST_FOR:
+			gen_for(func_part, keep_value);
+			break;
+		
 
 
 		default:
@@ -503,6 +630,11 @@ static void gen_function(ASTNode *function) {
 
 	clear_vars();
 	depth = 0;
+
+	current_func_is_main = function->is_main;
+	current_func_ret_type = function->data_type;
+	/* !!! ACHTUNG !!! consult with sem_anal, or implement searching in symtab */
+
 	
 	if(function->is_main) {
 		printf("LABEL $main\n");

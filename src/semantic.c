@@ -313,7 +313,7 @@ static ErrorCode function_check(ASTNode *called_function){
     return ERR_NONE;
 }
 
-
+// created by claude
 static ErrorCode function_body_check(ASTNode *function){
     if (function == NULL || function->children_count < 3){
         error_exit("Invalid function node", ERR_INTERNAL, __LINE__);
@@ -683,7 +683,92 @@ static ErrorCode statement_check(ASTNode *statement){
 // cycle check 
 
 
+static ErrorCode cycle_check(ASTNode *cycle_node){
+    if (cycle_node == NULL){
+        error_exit("Invalid statement node", ERR_INTERNAL, __LINE__);
+    }
 
+    switch (cycle_node->type){
+        case AST_WHILE:{
+            if (cycle_node->children_count != 2 ||
+                cycle_node->children[0] == NULL ||
+                cycle_node->children[1] == NULL){
+                error_exit("Invalid while node", ERR_INTERNAL, __LINE__);
+            }
+
+            // condition
+            expression_check(cycle_node->children[0]);
+            var_type while_true;
+            get_expression_type(cycle_node->children[0], &while_true);
+
+            if (while_type != TYPE_BOOL) {
+                error_exit("While condition must be Boolean", ERR_TYPE, __LINE__);
+            }
+
+            block_check(cycle_node->children[1]);
+            }
+
+            break;
+
+        case AST_IF:{
+            if (cycle_node->children_count < 2 ||
+                cycle_node->children[0] == NULL ||
+                cycle_node->children[1] == NULL) {
+                error_exit("Invalid if node", ERR_INTERNAL, __LINE__);
+            }
+
+            expression_check(cycle_node->children[0]);
+
+            var_type if_type;
+            get_expression_type(cycle_node->children[0], &if_type);
+
+            if (if_type != TYPE_BOOL) {
+                error_exit("If condition must be Boolean", ERR_TYPE, __LINE__);
+            }
+
+            block_check(cycle_node->children[1]);
+
+            if (cycle_node->children_count == 3) {
+                ASTNode *else_branch = cycle_node->children[2];
+
+                if (else_branch == NULL) {
+                    error_exit("Invalid else branch", ERR_INTERNAL, __LINE__);
+                }
+
+                if (else_branch->type == AST_IF) {
+                    cycle_check(else_branch);
+                } else {
+                    block_check(else_branch);
+                }
+            }
+            }
+            break;
+
+        case AST_FOR:{
+            if (cycle_node->children_count != 4){
+                error_exit("Invalid while node", ERR_INTERNAL, __LINE__);
+            }
+
+            for (size_t i = 0; i < 4; i++) {
+                if (cycle_node->children[i] == NULL) {
+                    error_exit("Invalid for child", ERR_INTERNAL, __LINE__);
+                }
+            }
+            
+            expression_check(cycle_node->children[0]);
+            expression_check(cycle_node->children[1]);
+            expression_check(cycle_node->children[2]);
+            block_check(cycle_node->children[3]);
+            }
+            break;
+        
+        default:
+            error_exit("Unexpected cycle node", ERR_INTERNAL, __LINE__);
+
+    }
+
+    return ERR_NONE;
+}
 
 
 

@@ -98,7 +98,7 @@ static ErrorCode collect_functions  (ASTNode *program){
 
         //initializating an empty function
         data_func_t *data = NULL;
-        data = create_function(TYPE_UNKNOWN); //TODO(team) add type unknown to var_type in symtable.h
+        data = create_function(TYPE_UNKNOWN); 
         
         if (data == NULL) {
             error_exit("Function allocation failed", ERR_OTHER, __LINE__);
@@ -227,7 +227,7 @@ static ErrorCode block_check (ASTNode *block){
             
             case AST_IF:
             case AST_WHILE:
-            case AST_FOR: //TODO(team)addthis for CONTROL
+            case AST_FOR:
                 cycle_check(statement);
                 break;
 
@@ -494,6 +494,7 @@ static ErrorCode expression_check(ASTNode *expression)
     switch (expression->type) {
 
         case AST_LITERAL:
+            literal_type(expression->value)
             break;
 
         case AST_IDENTIFIER: {
@@ -604,6 +605,8 @@ static ErrorCode statement_check(ASTNode *statement){
             var_type type;
             expression_check(statement->children[0]);
             get_expression_type(statement->children[0], &type);
+
+            statement->data_type = type;
             
             break;
         }
@@ -631,6 +634,8 @@ static ErrorCode statement_check(ASTNode *statement){
             if (variable_type == TYPE_UNKNOWN) {
                 error_exit("Cannot deduce the variable type", ERR_TYPE, __LINE__);
             }
+
+            statement->data_type = variable_type;
 
             // scope check
             if (scope_stack.top == NULL) {
@@ -670,6 +675,8 @@ static ErrorCode statement_check(ASTNode *statement){
                 error_exit("Assigned uncompatible type", ERR_TYPE, __LINE__);
             }
             }
+
+            statement->data_type = variable->type;
             break;
 
         default:
@@ -754,7 +761,7 @@ static ErrorCode cycle_check(ASTNode *cycle_node){
                     error_exit("Invalid for child", ERR_INTERNAL, __LINE__);
                 }
             }
-            
+
             expression_check(cycle_node->children[0]);
             expression_check(cycle_node->children[1]);
             expression_check(cycle_node->children[2]);
@@ -769,14 +776,6 @@ static ErrorCode cycle_check(ASTNode *cycle_node){
 
     return ERR_NONE;
 }
-
-
-
-
-
-
-
-
 
 
 //*******************/
@@ -801,9 +800,3 @@ ErrorCode semantic_analyze(ASTNode *program){
     current_function = NULL;
     return ERR_NONE;
 }
-
-
-
-//todo
-//cycle check
-// get expression type

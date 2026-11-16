@@ -164,7 +164,7 @@ static void push_string_literal(const char *raw) {
 
 
 static void gen_expression(ASTNode *expr);
-
+static void gen_block(ASTNode *block, bool keep_val);
 
 
 static void gen_function_call(ASTNode *call) {
@@ -353,6 +353,65 @@ static void gen_expression(ASTNode *expr) {
 			break;
 		}
 
+		
+		/* VALMEM */
+		case AST_MEMBER_ACCESS: {
+			gen_expression(expr->children[0]);
+
+			if(strcmp(expr->value, "toString") == 0) {
+				printf("CALL $toStr\n");
+			}
+			else if(strcmp(expr->value, "toInt") == 0) {
+				printf("FLOAT2INTS\n");
+			}
+			else if(strcmp(expr->value, "length") == 0) {
+				printf( "POPS GF@__TMP1\n"
+						"STRLEN GF@__TMP1 GF@__TMP1\n"
+						"PUSHS GF@__TMP1\n");
+			}
+			else if(strcmp(expr->value, "floor") == 0) {
+				char lbl_good[64];
+				create_unique_label("floor_good", lbl_good, sizeof(lbl_good));
+				printf( "POPS GF@__TMP1\n"
+						"FLOAT2INT GF@__TMP2 GF@__TMP1\n"
+						"INT2FLOAT GF@__TMP2 GF@__TMP2\n"
+						"JUMPIFEQ %s GF@__TMP1 GF@__TMP2\n"
+						"GT GF@__TMP3 GF@__TMP2 GF@__TMP1\n"
+						"JUMPIFNEQ %s GF@__TMP3 bool@true\n"
+						"SUB GF@__TMP2 GF@__TMP2 float@0x1p+0\n"
+						"LABEL %s\n"
+						"PUSHS GF@__TMP2\n", lbl_good, lbl_good, lbl_good);
+			}
+			break;
+		}
+
+
+		/* CONSTROL IF */
+		case AST_IF: {
+			char lbl_else[64], lbl_end[64];
+			create_unique_label("if_expr_else", lbl_else, sizeof(lbl_else));
+			create_unique_label("if_expr_end", lbl_end, sizeof(lbl_end));
+
+			gen_expression(expr->children[0]);
+			printf( "PUSHS bool@true\n"
+					"JUMPIFNEQS %s\n", lbl_else);
+
+			gen_block(expr->children[1], true);
+			if(expr->data_type == TYPE_DOUBLE && expr->children[1]->data_type == TYPE_INT) {
+				printf("INT2FLOATS\n");
+			}
+			printf("JUMP %s\n", lbl_end);
+
+
+			printf("LABEL %s\n", lbl_else);
+			gen_block(expr->children[2], true);
+			if(expr->data_type == TYPE_DOUBLE && expr->children[2]->data_type == TYPE_INT) {
+				printf("INT2FLOATS\n");
+			}
+
+			printf("LABEL %s\n", lbl_end);
+			break;
+		}
 
 
 		//TODO FINISH
@@ -376,7 +435,7 @@ static void pop_args_from_stack(ASTNode *params) {
 
 
 
-static void gen_func_part(ASTNode *func_part) {
+static void gen_func_part(ASTNode *func_part, bool keep_value) {
 	if(func_part == NULL) return;
 
 	switch(func_part->type) {
@@ -412,14 +471,20 @@ static void gen_func_part(ASTNode *func_part) {
 
 
 
-static void gen_block(ASTNode *block) {
-	if(block == NULL) return;
+static void gen_block(ASTNode *block, bool keep_val) {
+	if(block == NULL || block->children_count == 0) {
+		if(keep_val) {
+			printf("PUSHS nil@nil\n");
+		}
+		return;
+	}
 
 	depth++;
 
 	for(int i=0; i < block->children_count; i++) {
+		bool is_last = (i == block->children_count - 1);
 		ASTNode *func_part = block->children[i];
-		gen_func_part(func_part);
+		gen_func_part(func_part, keep_val && is_last);
 
 	}
 
@@ -461,8 +526,8 @@ static void gen_function(ASTNode *function) {
 	
 	pop_args_from_stack(params); //In order or in reverse???? Achtung!!!
 	
-
-	gen_block(block);
+	bool is_unit = (function->is_main || (function->data_type == TYPE_UNIT));
+	gen_block(block, !is_unit);
 
 	printf("POPFRAME\n");
 

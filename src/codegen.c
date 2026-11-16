@@ -80,7 +80,12 @@ static var_info* get_var(const char *name) {
 
 static void print_header() {
 	printf(".IFJcode26\n"
-		   "JUMP $main\n");
+			"DEFVAR GF@__TMP1\n"
+			"DEFVAR GF@__TMP2\n"
+			"DEFVAR GF@__TMP3\n"
+			"DEFVAR GF@__TRASH\n"
+		    "JUMP $main\n");
+		
 }
 
 
@@ -179,6 +184,19 @@ static void gen_function_call(ASTNode *call) {
 }
 
 
+static void correct_numeber_types(ASTNode *left, ASTNode *right) {
+	if(left == NULL || right == NULL) return;
+	if(left->data_type == TYPE_DOUBLE && right->data_type == TYPE_INT) {
+		printf("INT2FLOATS\n");
+	}
+	else if(left->data_type == TYPE_INT && right->data_type == TYPE_DOUBLE) {
+		printf( "POPS GF@__TMP1\n"
+				"INT2FLOATS\n"
+				"PUSHS GF@__TMP1\n");
+	}
+}
+
+
 
 static void gen_expression(ASTNode *expr) {
 	if(expr == NULL) return;
@@ -239,6 +257,102 @@ static void gen_expression(ASTNode *expr) {
 				gen_expression(expr->children[0]);
 			}
 			break;
+
+
+		case AST_BINARY_OP: {
+			ASTNode *left = expr->children[0];
+			ASTNode *right = expr->children[1];
+			char *op = expr->value;
+
+			/* Short && BOOLTHEN */
+			if(strcmp(op, "&&") == 0) {
+				char lbl_false[64], lbl_end[64];
+				create_unique_label("and_false", lbl_false, sizeof(lbl_false));
+				create_unique_label("and_end", lbl_end, sizeof(lbl_end));
+			
+				gen_expression(left);
+				printf("PUSHS bool@false\n"
+						"JUMPIFEQS %s\n", lbl_false);
+				gen_expression(right);
+				printf( "JUMP %s\n"
+						"LABEL %s\n"
+						"PUSHS bool@false\n"
+						"LABEL %s\n", lbl_end, lbl_false, lbl_end);
+				break;
+			}
+
+			/* Short || BOOLTHEN */
+			if(strcmp(op, "||") == 0) {
+				char lbl_true[64], lbl_end[64];
+				create_unique_label("or_true", lbl_true, sizeof(lbl_true));
+				create_unique_label("or_end", lbl_end, sizeof(lbl_end));
+			
+				gen_expression(left);
+				printf( "PUSHS bool@true\n"
+						"JUMPIFEQS %s\n", lbl_true);
+				gen_expression(right);
+				printf( "JUMP %s\n"
+						"LABEL %s\n"
+						"PUSHS bool@true\n"
+						"LABEL %s\n", lbl_end, lbl_true, lbl_end);
+				break;
+			}
+
+			gen_expression(left);
+			gen_expression(right);
+
+			if(strcmp(op, "+") == 0 && left->data_type == TYPE_STRING) {
+				printf( "POPS GF@__TMP2\n"
+						"POPS GF@__TMP1\n"
+						"CONCAT GF@__TMP1 GF@__TMP1 GF@__TMP2\n"
+						"PUSHS GF@__TMP1\n");
+				break;
+			}
+
+			correct_numeber_types(left, right);
+
+			if(strcmp(op, "+") == 0) {
+				printf("ADDS\n");
+			}
+			else if(strcmp(op, "-") == 0) {
+				printf("SUBS\n");
+			}
+			else if(strcmp(op, "*") == 0) {
+				printf("MULS\n");
+			}
+			else if(strcmp(op, "/") == 0) {
+				if(expr->data_type == TYPE_INT ||
+					(left->data_type == TYPE_INT && right->data_type == TYPE_INT)) {
+					printf("IDIVS\n");
+				}
+				else {
+					printf("DIVS\n");
+				}
+			}
+			else if(strcmp(op, "<") == 0) {
+				printf("LTS\n");
+			}
+			else if(strcmp(op, ">") == 0) {
+				printf("GTS\n");
+			}
+			else if(strcmp(op, "==") == 0) {
+				printf("EQS\n");
+			}
+			else if(strcmp(op, "!=") == 0) {
+				printf( "EQS\n"
+						"NOTS\n");
+			}
+			else if(strcmp(op, "<=") == 0) {
+				printf( "GTS\n"
+						"NOTS\n");
+			}
+			else if(strcmp(op, ">=") == 0) {
+				printf( "LTS\n"
+						"NOTS\n");
+			}
+			break;
+		}
+
 
 
 		//TODO FINISH

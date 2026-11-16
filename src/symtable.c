@@ -34,6 +34,7 @@ data_func_t* create_function(var_type return_type) {
 	new->is_main = false;
 	new->is_builtin = false;
 	new->label = NULL;
+	new->node = NULL;
 	return new;
 }
 

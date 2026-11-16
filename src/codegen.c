@@ -219,6 +219,28 @@ static void gen_expression(ASTNode *expr) {
 			gen_function_call(expr);
 			break;
 
+
+		case AST_UNARY_OP:
+			if(strcmp(expr->value, "-") == 0) {
+				if(expr->children[0]->data_type == TYPE_DOUBLE) {
+					printf("PUSHS float@0x0p+0\n");
+				}
+				else {
+					printf("PUSHS int@0\n");
+				}
+				gen_expression(expr->children[0]);
+				printf("SUBS\n");
+			}
+			else if(strcmp(expr->value, "!") == 0) {
+				gen_expression(expr->children[0]);
+				printf("NOTS\n");
+			}
+			else {
+				gen_expression(expr->children[0]);
+			}
+			break;
+
+
 		//TODO FINISH
 
 		default:

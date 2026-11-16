@@ -99,6 +99,13 @@ static void print_defvars(ASTNode *block) {
 			var_id_counter++;
 			printf("DEFVAR LF@%s$%d\n", block->value, block->var_id);
 	}
+	else if(block->type == AST_FOR) {
+		block->var_id = var_id_counter;
+		var_id_counter++;
+		printf("DEFVAR LF@%s$%d\n", block->children[0]->value, block->var_id);
+		printf("DEFVAR LF@__for_end$%d\n", block->var_id);
+		printf("DEFVAR LF@__for_step$%d\n", block->var_id);
+	}
 
 
 	for(int i = 0; i < block->children_count; i++) {
@@ -416,7 +423,6 @@ static void gen_expression(ASTNode *expr) {
 		}
 
 
-		//TODO FINISH
 
 		default:
 			break;
@@ -437,9 +443,90 @@ static void pop_args_from_stack(ASTNode *params) {
 
 
 
-static void gen_for(ASTNode *node, bool keep_value) {
+static void gen_for(ASTNode *for_node, bool keep_value) {
+	int id = for_node->var_id;
+	char *var_name = for_node->children[0]->value;
+	ASTNode *start = for_node->children[1];
+	ASTNode *end = for_node->children[2];
+	ASTNode *step = for_node->children[3];
+	ASTNode *guards = for_node->children[4];
+	ASTNode *body = for_node->children[5];
+	bool is_until = (for_node->value != NULL && strcmp(for_node->value, "until") == 0);
+	char lbl_step_ok[64], lbl_cond[64], lbl_neg[64], lbl_guards[64], lbl_step[64],
+		 lbl_end[64];
+	create_unique_label("for_step_ok", lbl_step_ok, sizeof(lbl_step_ok));
+	create_unique_label("for_cond", lbl_cond, sizeof(lbl_cond));
+	create_unique_label("for_neg", lbl_neg, sizeof(lbl_neg));
+	create_unique_label("for_guards", lbl_guards, sizeof(lbl_guards));
+	create_unique_label("for_step", lbl_step, sizeof(lbl_step));
+	create_unique_label("for_end", lbl_end, sizeof(lbl_end));
+
+	gen_expression(start);
+	printf("POPS LF@%s$%d\n", var_name, id);
+
+	gen_expression(end);
+	printf("POPS LF@__for_end$%d\n", id);
+
+	gen_expression(step);
+	printf("POPS LF@__for_step$%d\n", id);
+
+	/*Error caused by step = 0 */
+	printf( "JUMPIFNEQ %s LF@__for_step$%d int@0\n"
+			"EXIT int@40\n"
+			"LABEL %s\n", lbl_step_ok, id, lbl_step_ok);
+
+	/* Cycle condition for positive and negative step */
+	printf( "LABEL %s\n"
+			"GT GF@__TMP1 LF@__for_step$%d int@0\n"
+			"JUMPIFNEQ %s GF@__TMP1 bool@true\n", lbl_cond, id, lbl_neg);
+
+	/* step > 0 */
+	if(is_until) {
+		printf( "LT GF@__TMP1 LF@%s$%d LF@__for_end$%d\n"
+				"JUMPIFNEQ %s GF@__TMP1 bool@true\n". var_name, id, id, lbl_end);
+	}
+	else {
+		printf( "GT GF@__TMP1 LF@%s$%d LF@__for_end$%d\n"
+				"JUMPIFEQ %s GF@__TMP1 bool@true\n", var_name, id, id, lbl_end);
+	}
+	printf("JUMP %s\n", lbl_guards);
+
+	/* step < 0 */
+	printf("LABEL %s\n", lbl_neg);
+	if(is_until) {
+		printf( "GT GF@__TMP1 LF@%s$%d LF@__for_end$%d\n"
+				"JUMPIFNEQ %s GF@__TMP1 bool@true\n", var_name, id, id, lbl_end);
+	}
+	else {
+		printf( "LT GF@__TMP1 LF@%s$%d LF@__for_end$%d\n"
+				"JUMPIFEQ %s GF@__TMP1 bool@true\n", var_name, id, id, lbl_end);
+	}
 
 
+	printf("LABEL %s\n", lbl_guards);
+	depth++;
+	add_var(var_name, id, TYPE_INT);
+
+	if(guards != NULL) {
+		for(int i=0; i<guards->children_count; i++) {
+			gen_expression(guards->children[i]);
+			printf( "PUSHS bool@true\n"
+					"JUMPIFNEQS %s\n", lbl_step);
+		}
+	}
+
+	gen_block(body, false);
+	
+	while(var_counter > 0 && vars[var_counter - 1].depth == depth) {
+		var_counter--;
+	}
+	depth--;
+
+	/* Cycle step */
+	printf( "LABEL %s\n"
+			"ADD LF@%s$%d LF@%s$%d LF@__for_step$%d\n"
+			"JUMP %s\n"
+			"LABEL %s\n", lbl_step, var_name, id, var_name, id, id, lbl_cond, lbl_end);
 
 
 }

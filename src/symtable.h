@@ -7,6 +7,7 @@
 #ifndef _SYMTABLE_H
 #define _SYMTABLE_H
 
+#include "ast.h"
 #include "bst.h"
 #include <stdbool.h>
 
@@ -26,7 +27,8 @@ typedef enum {
 	TYPE_STRING,	/* String type String */
 	TYPE_BOOL,		/*Boolean type Boolean */
 	TYPE_UNIT,		/* Type Unit () */
-	TYPE_ANY		/* Supplementary type Any for func parameters */
+	TYPE_ANY,		/* Supplementary type Any for func parameters */
+	TYPE_UNKNOWN	/* Supplementary type for yet undetermined var_type */
 } var_type;
 
 
@@ -71,6 +73,7 @@ typedef struct data_function {
 	bool is_main;				/* Flag identifying the @main function */
 	bool is_builtin;			/* Flag identifying built-in function */
 	char *label;				/* Target code label name */
+	ASTNode *node;
 } data_func_t;
 
 

@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "data_type.h"
 #include "error.h"
 #include "scanner.h"
 
@@ -39,6 +40,8 @@ typedef enum {
 
 } ASTNodeType;
 
+
+
 // Structure representing one node of the AST
 typedef struct ASTNode {
     ASTNodeType type;
@@ -54,6 +57,10 @@ typedef struct ASTNode {
     // additional information for specific node types
     bool is_main;
     bool is_mutable;
+
+    //filled in by sematic analysis
+    data_type var_type;
+    int var_id;
 
 } ASTNode;
 

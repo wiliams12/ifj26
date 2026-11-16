@@ -25,6 +25,9 @@ ASTNode *ast_create(ASTNodeType type, const char *value) {
 
     node->is_main = false;
     node->is_mutable = false;
+    
+    node->var_type = TYPE_UNKNOWN;
+    node->var_id = 0;
 
     if (value != NULL) {
         size_t value_length = strlen(value);

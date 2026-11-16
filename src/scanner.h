@@ -56,7 +56,10 @@ enum token_type {
     TOK_GREATER_EQ,
     TOK_NOT_EQ,
     TOK_DOT,
-    TOK_ANNOTATION
+    TOK_ANNOTATION,
+    TOK_AND,
+    TOK_OR,
+    TOK_LEFT_ARROW
 };
 
 struct Token {

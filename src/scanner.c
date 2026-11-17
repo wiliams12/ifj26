@@ -78,9 +78,10 @@ struct Token return_value(char *value, int stored, enum token_type type,
 }
 
 // is oprator helper
-#define OPERATOR_COUNT 8
+#define OPERATOR_COUNT 11
 
-const char operators[OPERATOR_COUNT] = {'+', '-', '*', '/', '=', '>', '<', '!'};
+const char operators[OPERATOR_COUNT] = {'+', '-', '*', '/', '=', '>',
+                                        '<', '!', '&', '|', '<'};
 
 bool is_operator(char current) {
     for (int i = 0; i < OPERATOR_COUNT; i++) {
@@ -230,6 +231,19 @@ struct Token next_token(FILE *input) {
                     comment_level++;
                     continue;
                 }
+            } else if (value[stored - 1] == '|') {
+                if (current == '|') {
+                    return return_value(value, stored, TOK_OR, false);
+                }
+
+            } else if (value[stored - 1] == '&') {
+                if (current == '&') {
+                    return return_value(value, stored, TOK_AND, false);
+                }
+            } else if (value[stored - 1] == '<') {
+                if (current == '-') {
+                    return return_value(value, stored, TOK_LEFT_ARROW, false);
+                }
             }
 
             ungetc(current, input);
@@ -250,9 +264,13 @@ struct Token next_token(FILE *input) {
             case '<':
                 return return_value(value, stored, TOK_LESS, false);
             case '!':
-                // '!' alone is not supported
-                error_exit("Lexical error: Unexpected character", ERR_LEX,
-                           __LINE__);
+                return return_value(value, stored, TOK_NOT, false);
+            case '|':
+                error_exit("Lexical error: '|' not supported on its own",
+                           ERR_LEX, __LINE__);
+            case '&':
+                error_exit("Lexical error: '&' not supported on its own",
+                           ERR_LEX, __LINE__);
             default:
                 // this should never execute
                 error_exit("Internal error: unexpected state reached",

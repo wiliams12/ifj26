@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ast.h"
+#include "bst.h"
 #include "error.h"
 #include "symtable.h"
 #include "codegen.h"
@@ -30,6 +31,7 @@ static int var_id_counter = 0;
 static int depth;
 static bool current_func_is_main = false;
 static var_type current_func_ret_type = TYPE_UNKNOWN;
+static symtab_t global_symtab = NULL;
 
 // TODO finish (other counters maybe bools)
 
@@ -51,6 +53,9 @@ void create_unique_label(const char *prefix, char *output, size_t out_size) {
 
 static void add_var(const char *name, int id, var_type type) {
 	if(name == NULL) return;  /* Look for better alternatives */
+	if(var_counter >= MAX_LOCAL_VARS) {
+		error_exit("Too many local variables", ERR_INTERNAL, __LINE__);
+	}
 	vars[var_counter].name = name;
 	vars[var_counter].id = id;
 	vars[var_counter].type = type;
@@ -179,11 +184,33 @@ static void gen_block(ASTNode *block, bool keep_val);
 static void gen_function_call(ASTNode *call) {
 	if(call == NULL) return;
 
+	data_func_t *f = NULL;
+	if(global_symtab != NULL) {
+		node_t *f_sym = symtab_search(global_symtab, call->value);
+		if(f_sym != NULL && f_sym->type == FUNCTION) {
+			f = (data_func_t *)f_sym->data;
+		}
+	}
+
+	param_group_t *group = (f != NULL) ? f->param_groups : NULL;
+
+
+
 	for(int i=0; i<call->children_count; i++) {
 		ASTNode *args = call->children[i];
 		if(args->type == AST_ARGUMENT_LIST) {
+			param_t *params = (group != NULL) ? group->params : NULL;
 			for(int j=0; j<args->children_count; j++) {
 				gen_expression(args->children[j]);
+				if(params != NULL && params->type == TYPE_DOUBLE && args->children[j]->data_type == TYPE_INT) {
+					printf("INT2FLOATS\n");
+				}
+				if(params != NULL) {
+					params = params->next;
+				}
+			}
+			if(group != NULL) {
+				group = group->next;
 			}
 		}
 	}
@@ -213,7 +240,7 @@ static void gen_expression(ASTNode *expr) {
 	switch(expr->type) {
 
 		case AST_LITERAL:
-			if(strcmp(expr->value, "()") == 0 || expr->value == NULL || expr->data_type == TYPE_UNIT) {
+			if(expr->value == NULL || strcmp(expr->value, "()") == 0 ||  expr->data_type == TYPE_UNIT) {
 				printf("PUSHS nil@nil\n");
 			}
 			else if(expr->data_type == TYPE_INT) {
@@ -483,7 +510,7 @@ static void gen_for(ASTNode *for_node, bool keep_value) {
 	/* step > 0 */
 	if(is_until) {
 		printf( "LT GF@__TMP1 LF@%s$%d LF@__for_end$%d\n"
-				"JUMPIFNEQ %s GF@__TMP1 bool@true\n". var_name, id, id, lbl_end);
+				"JUMPIFNEQ %s GF@__TMP1 bool@true\n", var_name, id, id, lbl_end);
 	}
 	else {
 		printf( "GT GF@__TMP1 LF@%s$%d LF@__for_end$%d\n"
@@ -529,6 +556,12 @@ static void gen_for(ASTNode *for_node, bool keep_value) {
 			"LABEL %s\n", lbl_step, var_name, id, var_name, id, id, lbl_cond, lbl_end);
 
 
+	if(keep_value) {
+		printf("PUSHS nil@nil\n");
+	}
+
+
+
 }
 
 
@@ -554,10 +587,13 @@ static void gen_func_part(ASTNode *func_part, bool keep_value) {
 				printf("INT2FLOATS\n");
 			}
 
-			var_type final = (func_part->data_type != TYPE_ANY) ? func_part->data_type : expression->data_type;
+			var_type final = (func_part->data_type != TYPE_UNKNOWN && func_part->data_type != TYPE_ANY) ? func_part->data_type : expression->data_type;
 			add_var(func_part->value, func_part->var_id, final);
 
 			printf("POPS LF@%s$%d\n", func_part->value, func_part->var_id);
+			if(keep_value) {
+				printf("PUSHS nil@nil\n");
+			}
 			break;
 		}
 
@@ -576,6 +612,12 @@ static void gen_func_part(ASTNode *func_part, bool keep_value) {
 			else {
 				printf("POPS LF@%s\n", func_part->value);
 			}
+			
+
+			if(keep_value) {
+				printf("PUSHS nil@nil\n");
+			}
+
 			break;
 		}
 
@@ -638,14 +680,19 @@ static void gen_func_part(ASTNode *func_part, bool keep_value) {
 
 
 			printf("LABEL %s\n", lbl_else);
-			gen_block(func_part->children[2], keep_value);
-			if(keep_value && func_part->data_type == TYPE_DOUBLE && func_part->children[2]->data_type == TYPE_INT) {
-				printf("INT2FLOATS\n");
+			if(func_part->children[2] != NULL) {
+				gen_block(func_part->children[2], keep_value);
+				if(keep_value && func_part->data_type == TYPE_DOUBLE && func_part->children[2]->data_type == TYPE_INT) {
+					printf("INT2FLOATS\n");
+				}
+			}
+			else if(keep_value) {
+				printf("PUSHS nil@nil\n");
 			}
 			printf("LABEL %s\n", lbl_end);
 
 			break;
-
+		}
 
 
 		case AST_WHILE: {
@@ -662,7 +709,10 @@ static void gen_func_part(ASTNode *func_part, bool keep_value) {
 			printf( "JUMP %s\n"
 					"LABEL %s\n", lbl_beg, lbl_end);
 
-			/* push nil? */
+			
+			if(keep_value) {
+				printf("PUSHS nil@nil\n");
+			}
 
 			break;
 		}
@@ -712,8 +762,8 @@ static void gen_block(ASTNode *block, bool keep_val) {
 
 
 static void gen_function(ASTNode *function) {
-	ASTNode *params = function->children[0];
-	ASTNode *block = function->children[2];
+
+	ASTNode *block = function->children[function->children_count - 1];
 
 	clear_vars();
 	depth = 0;
@@ -733,47 +783,236 @@ static void gen_function(ASTNode *function) {
 	printf("CREATEFRAME\n"
 		   "PUSHFRAME\n");
 
-	for(int i=0; i<params->children_count; i++) {
-		ASTNode *parameter = params->children[i];
-		parameter->var_id = var_id_counter;
-		var_id_counter++;
-		add_var(parameter->value, parameter->var_id, parameter->data_type);
-		printf("DEFVAR LF@%s$%d\n", parameter->value, parameter->var_id);
+	for(int i=0; i<function->children_count; i++) {
+		ASTNode *child = function->children[i];
+		if(child != NULL && child->type == AST_PARAMETER_LIST) {
+			for(int j=0; j<child->children_count; j++) {
+				ASTNode *parameter = child->children[j];
+				parameter->var_id = var_id_counter;
+				var_id_counter++;
+				add_var(parameter->value, parameter->var_id, parameter->data_type);
+				printf("DEFVAR LF@%s$%d\n", parameter->value, parameter->var_id);
+			}
+		}
 	}
 
 	print_defvars(block);
 	
-	pop_args_from_stack(params); //In order or in reverse???? Achtung!!!
+	for(int i = function->children_count - 1; i>=0; i--) {
+		ASTNode *child = function->children[i];
+		if(child != NULL; child->type == AST_PARAMETER_LIST) {
+			pop_args_from_stack(params); //In order or in reverse???? Achtung!!!
+		}
+	}
 	
 	bool is_unit = (function->is_main || (function->data_type == TYPE_UNIT));
 	gen_block(block, !is_unit);
 
-	printf("POPFRAME\n");
 
-	if(function->is_main) {
-		printf("CLEARS\n"
+	if(current_func_is_main) {
+		printf("POPFRAME\n"
+				"CLEARS\n"
 			   "EXIT int@0\n");
 	}
 	else {
-		printf("RETURN\n");
+		if(is_unit) {
+			printf("PUSHS nil@nil\n");
+		}
+		else if(current_func_ret_type == TYPE_DOUBLE && block->data_type == TYPE_INT) {
+			printf("INT2FLOATS\n");
+		}
+		printf( "POPFRAME\n"
+				"RETURN\n");
 	}
 
 }
 
-//TODO find out a way to go through all the variables and declare them
+
+static void print_builtin_functions() {
+	/* print(value: Any): Unit */
+	printf( "\nLABEL $print\n"
+			"POPS GF@__TMP1\n"
+			"TYPE GF@__TMP2 GF@__TMP1\n"
+			"JUMPIFNEQ $print_val GF@__TMP2 string@nil\n"
+			"WRITE string@()\n"
+			"JUMP $print_end\n"
+			"LABEL $print_val\n"
+			"WRITE GF@__TMP1\n"
+			"LABEL $print_end\n"
+			"PUSHS nil@nil\n"
+			"RETURN\n");
+
+	/* toStr(value: Any): String */
+	printf( "\nLABEL $toStr\n"
+			"POPS GF@__TMP1\n"
+			"TYPE GF@__TMP2 GF@__TMP1\n"
+			"JUMPIFEQ $tostr_nil GF@__TMP2 string@nil\n"
+			"JUMPIFEQ $tostr_bool GF@__TMP2 string@bool\n"
+			"JUMPIFEQ $tostr_int GF@__TMP2 string@int\n"
+			"JUMPIFEQ $tostr_float GF@__TMP2 string@float\n"
+			"PUSHS GF@__TMP1\n"
+			"RETURN\n"
+			"LABEL $tostr_nil\n"
+			"PUSHS string@()\n"
+			"RETURN\n"
+			"LABEL $tostr_bool\n"
+			"JUMPIFEQ $tostr_true GF@__TMP1 bool@true\n"
+			"PUSHS string@false\n"
+			"RETURN\n"
+			"LABEL $tostr_true\n"
+			"PUSHS string@true\n"
+			"RETURN\n"
+			"LABEL $tostr_int\n"
+			"INT2STR GF@__TMP1 GF@__TMP1\n"
+			"PUSHS GF@__TMP1\n"
+			"RETURN\n"
+			"LABEL $tostr_float\n"
+			"FLOAT2STR GF@__TMP1 GF@__TMP1\n"
+			"PUSHS GF@__TMP1\n"
+			"RETURN\n");
+
+	/* toInt(value: Double): Int */
+	printf( "\nLABEL $toInt\n"
+			"FLOAT2INTS\n"
+			"RETURN\n");
+
+	/* readLine(): String */
+	printf( "\nLABEL %readLine\n"
+			"READ GF@__TMP1 string\n"
+			"PUSHS GF@__TMP1\n"
+			"RETURN\n");
+
+	/* readInt(): Int */
+	printf( "\nLABEL $readInt\n"
+	        "READ GF@__TMP1 int\n"
+	        "TYPE GF@__TMP2 GF@__TMP1\n"
+	        "JUMPIFNEQ $readint_ok GF@__TMP2 string@nil\n"
+	        "PUSHS int@0\n"
+	        "RETURN\n"
+	        "LABEL $readint_ok\n"
+	        "PUSHS GF@__TMP1\n"
+	        "RETURN\n");
+
+	/* readDouble(): Double */
+	printf( "\nLABEL $readDouble\n"
+	        "READ GF@__TMP1 float\n"
+	        "TYPE GF@__TMP2 GF@__TMP1\n"
+	        "JUMPIFNEQ $readdouble_ok GF@__TMP2 string@nil\n"
+	        "PUSHS float@0x0p+0\n"
+	        "RETURN\n"
+	        "LABEL $readdouble_ok\n"
+	        "PUSHS GF@__TMP1\n"
+	        "RETURN\n");
+
+	/* readBoolean(): Boolean */
+	printf( "\nLABEL $readBoolean\n"
+	        "READ GF@__TMP1 bool\n"
+	        "TYPE GF@__TMP2 GF@__TMP1\n"
+	        "JUMPIFNEQ $readbool_ok GF@__TMP2 string@nil\n"
+	        "PUSHS bool@false\n"
+	        "RETURN\n"
+	        "LABEL $readbool_ok\n"
+	        "PUSHS GF@__TMP1\n"
+	        "RETURN\n");
+
+	/* strLength(value: String): Int */
+	printf( "\nLABEL $strLength\n"
+	        "POPS GF@__TMP1\n"
+	        "STRLEN GF@__TMP1 GF@__TMP1\n"
+	        "PUSHS GF@__TMP1\n"
+	        "RETURN\n");
+
+	/* subStr(value: String, start: Int, end: Int): String */
+	printf( "\nLABEL $subStr\n"
+	        "CREATEFRAME\n"
+	        "PUSHFRAME\n"
+	        "DEFVAR LF@end\n"
+	        "DEFVAR LF@start\n"
+	        "DEFVAR LF@s\n"
+	        "DEFVAR LF@len\n"
+	        "DEFVAR LF@res\n"
+	        "DEFVAR LF@ch\n"
+	        "DEFVAR LF@cmp\n"
+	        "POPS LF@end\n"
+	        "POPS LF@start\n"
+	        "POPS LF@s\n"
+	        "LT LF@cmp LF@start int@0\n"
+	        "JUMPIFEQ $substr_err LF@cmp bool@true\n"
+	        "LT LF@cmp LF@end int@0\n"
+	        "JUMPIFEQ $substr_err LF@cmp bool@true\n"
+	        "GT LF@cmp LF@start LF@end\n"
+	        "JUMPIFEQ $substr_err LF@cmp bool@true\n"
+	        "STRLEN LF@len LF@s\n"
+	        "LT LF@cmp LF@start LF@len\n"
+	        "JUMPIFNEQ $substr_err LF@cmp bool@true\n"
+	        "GT LF@cmp LF@end LF@len\n"
+	        "JUMPIFEQ $substr_err LF@cmp bool@true\n"
+	        "MOVE LF@res string@\n"
+	        "LABEL $substr_loop\n"
+	        "JUMPIFEQ $substr_done LF@start LF@end\n"
+	        "GETCHAR LF@ch LF@s LF@start\n"
+	        "CONCAT LF@res LF@res LF@ch\n"
+	        "ADD LF@start LF@start int@1\n"
+	        "JUMP $substr_loop\n"
+	        "LABEL $substr_done\n"
+	        "PUSHS LF@res\n"
+	        "POPFRAME\n"
+	        "RETURN\n"
+	        "LABEL $substr_err\n"
+	        "EXIT int@40\n");
+
+	/* ord(value: String, index: Int): Int */
+	printf( "\nLABEL $ord\n"
+	        "CREATEFRAME\n"
+	        "PUSHFRAME\n"
+	        "DEFVAR LF@idx\n"
+	        "DEFVAR LF@s\n"
+	        "DEFVAR LF@len\n"
+	        "DEFVAR LF@cmp\n"
+	        "POPS LF@idx\n"
+	        "POPS LF@s\n"
+	        "LT LF@cmp LF@idx int@0\n"
+	        "JUMPIFEQ $ord_invalid LF@cmp bool@true\n"
+	        "STRLEN LF@len LF@s\n"
+	        "LT LF@cmp LF@idx LF@len\n"
+	        "JUMPIFNEQ $ord_invalid LF@cmp bool@true\n"
+	        "STRI2INT LF@len LF@s LF@idx\n"
+	        "PUSHS LF@len\n"
+	        "POPFRAME\n"
+	        "RETURN\n"
+	        "LABEL $ord_invalid\n"
+	        "PUSHS int@-1\n"
+	        "POPFRAME\n"
+	        "RETURN\n");
+
+	/* chr(code: Int): String */
+	printf( "\nLABEL $chr\n"
+	        "CREATEFRAME\n"
+	        "PUSHFRAME\n"
+	        "DEFVAR LF@code\n"
+	        "POPS LF@code\n"
+	        "INT2CHAR LF@code LF@code\n"
+	        "PUSHS LF@code\n"
+	        "POPFRAME\n"
+	        "RETURN\n");
+
+}
 
 
 void generate_code(ASTNode *root, symtab_t global_symtable) {
-	if(root == NULL || root->type != AST_PROGRAM) return; /* Am I sure? */
+	if(root == NULL || root->type != AST_PROGRAM) return;
 
+	global_symtab = global_symtable;
 	print_header();
 
 	for(int i = 0; i < root->children_count; i++) {
 		ASTNode *child = root->children[i];
-		if (child->type == AST_FUNCTION) {
+		if (child != NULL && child->type == AST_FUNCTION) {
 			gen_function(child);
 		}
 	}
+
+	print_builtin_functions();
 
 }
 

@@ -17,6 +17,8 @@
  */
 
 
+typedef struct ASTNode ASTNode;
+
 
 /**
  * @brief Enumeration of supported variables and return data types.

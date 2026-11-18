@@ -220,7 +220,7 @@ static void gen_function_call(ASTNode *call) {
 }
 
 
-static void correct_numeber_types(ASTNode *left, ASTNode *right) {
+static void correct_number_types(ASTNode *left, ASTNode *right) {
 	if(left == NULL || right == NULL) return;
 	if(left->data_type == TYPE_DOUBLE && right->data_type == TYPE_INT) {
 		printf("INT2FLOATS\n");
@@ -345,7 +345,7 @@ static void gen_expression(ASTNode *expr) {
 				break;
 			}
 
-			correct_numeber_types(left, right);
+			correct_number_types(left, right);
 
 			if(strcmp(op, "+") == 0) {
 				printf("ADDS\n");
@@ -680,7 +680,7 @@ static void gen_func_part(ASTNode *func_part, bool keep_value) {
 
 
 			printf("LABEL %s\n", lbl_else);
-			if(func_part->children[2] != NULL) {
+			if(func_part->children_count > 2) {
 				gen_block(func_part->children[2], keep_value);
 				if(keep_value && func_part->data_type == TYPE_DOUBLE && func_part->children[2]->data_type == TYPE_INT) {
 					printf("INT2FLOATS\n");
@@ -800,8 +800,8 @@ static void gen_function(ASTNode *function) {
 	
 	for(int i = function->children_count - 1; i>=0; i--) {
 		ASTNode *child = function->children[i];
-		if(child != NULL; child->type == AST_PARAMETER_LIST) {
-			pop_args_from_stack(params); //In order or in reverse???? Achtung!!!
+		if(child != NULL && child->type == AST_PARAMETER_LIST) {
+			pop_args_from_stack(child); //In order or in reverse???? Achtung!!!
 		}
 	}
 	
@@ -876,9 +876,15 @@ static void print_builtin_functions() {
 			"FLOAT2INTS\n"
 			"RETURN\n");
 
-	/* readLine(): String */
-	printf( "\nLABEL %readLine\n"
+	/* readLine(): String in specification it is said that it corresponds with READ
+	 * but READ on EOF returns nil instead of an empty string*/
+	printf( "\nLABEL $readLine\n"
 			"READ GF@__TMP1 string\n"
+			"TYPE GF@__TMP2 GF@__TMP1\n"
+			"JUMPIFNEQ $readLine_ok GF@__TMP2 string@nil\n"
+			"PUSHS string@\n"
+			"RETURN\n"
+			"LABEL $readint_ok\n"
 			"PUSHS GF@__TMP1\n"
 			"RETURN\n");
 
@@ -943,8 +949,8 @@ static void print_builtin_functions() {
 	        "GT LF@cmp LF@start LF@end\n"
 	        "JUMPIFEQ $substr_err LF@cmp bool@true\n"
 	        "STRLEN LF@len LF@s\n"
-	        "LT LF@cmp LF@start LF@len\n"
-	        "JUMPIFNEQ $substr_err LF@cmp bool@true\n"
+	        "GT LF@cmp LF@start LF@len\n"
+	        "JUMPIFEQ $substr_err LF@cmp bool@true\n"
 	        "GT LF@cmp LF@end LF@len\n"
 	        "JUMPIFEQ $substr_err LF@cmp bool@true\n"
 	        "MOVE LF@res string@\n"
@@ -981,9 +987,7 @@ static void print_builtin_functions() {
 	        "POPFRAME\n"
 	        "RETURN\n"
 	        "LABEL $ord_invalid\n"
-	        "PUSHS int@-1\n"
-	        "POPFRAME\n"
-	        "RETURN\n");
+	        "EXIT int@40\n");
 
 	/* chr(code: Int): String */
 	printf( "\nLABEL $chr\n"

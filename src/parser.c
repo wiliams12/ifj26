@@ -1,13 +1,12 @@
 // Marco Šuga - xsugama00
 
 #include "parser.h"
-#include "error.h"
-#include "parser.h"
 #include "ast.h"
+#include "error.h"
 #include "expression_parser.h"
+#include "parser.h"
 #include <stdlib.h>
 #include <string.h>
-
 
 #include <stdio.h>
 
@@ -20,7 +19,7 @@ static ErrorCode parse_parameter(Parser *parser, ASTNode **node);
 static ErrorCode parse_parameter_list(Parser *parser, ASTNode **node);
 static ErrorCode parse_block(Parser *parser, ASTNode **node);
 static ErrorCode parse_statement(Parser *parser, ASTNode **node);
-static ErrorCode parse_import(Parser *parser); 
+static ErrorCode parse_import(Parser *parser);
 
 // internal functions for statement parsing
 static ErrorCode parse_variable_declaration(Parser *parser, ASTNode **node);
@@ -615,7 +614,7 @@ static ErrorCode parse_block(Parser *parser, ASTNode **node) {
     if (err != ERR_NONE)
         goto cleanup;
 
-    //parse statements until the block ends
+    // parse statements until the block ends
     while (!parser_check(parser, TOK_DEDENT)) {
 
         if (parser_check(parser, TOK_EOF)) {
@@ -631,21 +630,21 @@ static ErrorCode parse_block(Parser *parser, ASTNode **node) {
             continue;
         }
 
-        //parse a statement
+        // parse a statement
         err = parse_statement(parser, &statement);
         if (err != ERR_NONE)
             goto cleanup;
 
         compound_statement = statement->type == AST_IF || statement->type == AST_WHILE || statement->type == AST_FOR;
 
-        //move ownership of statement to a block
+        // move ownership of statement to a block
         err = ast_add_child(block, statement);
         if (err != ERR_NONE)
             goto cleanup;
 
         statement = NULL;
 
-        //separation of statements check and dedent check
+        // separation of statements check and dedent check
         if (parser_check(parser, TOK_DEDENT))
             break;
 
@@ -667,7 +666,7 @@ static ErrorCode parse_block(Parser *parser, ASTNode **node) {
         goto cleanup;
     }
 
-    //consuming dedent
+    // consuming dedent
     err = parser_expect(parser, TOK_DEDENT);
     if (err != ERR_NONE)
         goto cleanup;
@@ -1115,7 +1114,8 @@ ErrorCode parse_if(Parser *parser, ASTNode **node) {
     condition = NULL;
 
     err = parser_expect(parser, TOK_KW_THEN);
-    if (err != ERR_NONE) goto cleanup;
+    if (err != ERR_NONE)
+        goto cleanup;
 
     err = parse_if_branch(parser, &then_block);
     if (err != ERR_NONE)
@@ -1126,7 +1126,6 @@ ErrorCode parse_if(Parser *parser, ASTNode **node) {
         goto cleanup;
 
     then_block = NULL;
-
 
     // 'else' may be on a new line: NEWLINE else
     if (parser_check(parser, TOK_NEWLINE)) {
@@ -1417,7 +1416,6 @@ static ErrorCode parse_while(Parser *parser, ASTNode **node) {
     err = parser_advance(parser);
     if (err != ERR_NONE)
         goto cleanup;
-
 
     //* process condition*
     err = parse_expression(parser, &condition);

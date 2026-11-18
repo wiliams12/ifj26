@@ -4,4 +4,6 @@
 - [ ] Create documentaion (a pdf in Latex that will describe the parts)
 - [ ] Create a propper README.md
 
-- [ ] write the main.c file so the code can be tested
+- [ ] write the main.c file so the code can be tested (This needs to include the input interface -- listening for stdin)
+- [ ] Blokové schéma do dokumentace
+

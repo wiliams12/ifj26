@@ -4,6 +4,7 @@
  */
 
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -113,7 +114,7 @@ static void print_defvars(ASTNode *block) {
 	}
 
 
-	for(int i = 0; i < block->children_count; i++) {
+	for(size_t i = 0; i < block->children_count; i++) {
 		print_defvars(block->children[i]); //Do recursively to search through the whole block not only the first layer of children
 	}
 
@@ -123,7 +124,7 @@ static void print_defvars(ASTNode *block) {
 static void push_int_literal(const char *raw) {
 	printf("PUSHS int@");
 	if(raw != NULL) {
-		for(int i=0; i<strlen(raw); i++) {
+		for(size_t i=0; i<strlen(raw); i++) {
 			if(raw[i] != '_') {
 				putchar(raw[i]);
 			}
@@ -141,9 +142,9 @@ static void push_double_literal(const char *raw) {
 	}
 	
 	char clean[128];
-	int j = 0;
+	size_t j = 0;
 
-	for(int i=0; i<strlen(raw) && j < sizeof(clean) - 1; i++) {
+	for(size_t i=0; i<strlen(raw) && j < sizeof(clean) - 1; i++) {
 		if(raw[i] != '_' && raw[i] != 'd' && raw[i] != 'D') {
 			clean[j] = raw[i];
 			j++;
@@ -159,7 +160,7 @@ static void push_double_literal(const char *raw) {
 static void push_string_literal(const char *raw) {
 	printf("PUSHS string@");
 	if(raw != NULL) {
-		for(int i = 0; i<strlen(raw); i++) {
+		for(size_t i = 0; i<strlen(raw); i++) {
 			char c = raw[i];
 			if(c <= 32 || c==35 || c==92) {
 				printf("\\%03d", c);
@@ -196,11 +197,11 @@ static void gen_function_call(ASTNode *call) {
 
 
 
-	for(int i=0; i<call->children_count; i++) {
+	for(size_t i=0; i<call->children_count; i++) {
 		ASTNode *args = call->children[i];
 		if(args->type == AST_ARGUMENT_LIST) {
 			param_t *params = (group != NULL) ? group->params : NULL;
-			for(int j=0; j<args->children_count; j++) {
+			for(size_t j=0; j<args->children_count; j++) {
 				gen_expression(args->children[j]);
 				if(params != NULL && params->type == TYPE_DOUBLE && args->children[j]->data_type == TYPE_INT) {
 					printf("INT2FLOATS\n");
@@ -535,7 +536,7 @@ static void gen_for(ASTNode *for_node, bool keep_value) {
 	add_var(var_name, id, TYPE_INT);
 
 	if(guards != NULL) {
-		for(int i=0; i<guards->children_count; i++) {
+		for(size_t i=0; i<guards->children_count; i++) {
 			gen_expression(guards->children[i]);
 			printf( "PUSHS bool@true\n"
 					"JUMPIFNEQS %s\n", lbl_step);
@@ -745,7 +746,7 @@ static void gen_block(ASTNode *block, bool keep_val) {
 
 	depth++;
 
-	for(int i=0; i < block->children_count; i++) {
+	for(size_t i=0; i < block->children_count; i++) {
 		bool is_last = (i == block->children_count - 1);
 		ASTNode *func_part = block->children[i];
 		gen_func_part(func_part, keep_val && is_last);
@@ -783,10 +784,10 @@ static void gen_function(ASTNode *function) {
 	printf("CREATEFRAME\n"
 		   "PUSHFRAME\n");
 
-	for(int i=0; i<function->children_count; i++) {
+	for(size_t i=0; i<function->children_count; i++) {
 		ASTNode *child = function->children[i];
 		if(child != NULL && child->type == AST_PARAMETER_LIST) {
-			for(int j=0; j<child->children_count; j++) {
+			for(size_t j=0; j<child->children_count; j++) {
 				ASTNode *parameter = child->children[j];
 				parameter->var_id = var_id_counter;
 				var_id_counter++;
@@ -884,7 +885,7 @@ static void print_builtin_functions() {
 			"JUMPIFNEQ $readLine_ok GF@__TMP2 string@nil\n"
 			"PUSHS string@\n"
 			"RETURN\n"
-			"LABEL $readint_ok\n"
+			"LABEL $readLine_ok\n"
 			"PUSHS GF@__TMP1\n"
 			"RETURN\n");
 
@@ -1009,7 +1010,7 @@ void generate_code(ASTNode *root, symtab_t global_symtable) {
 	global_symtab = global_symtable;
 	print_header();
 
-	for(int i = 0; i < root->children_count; i++) {
+	for(size_t i = 0; i < root->children_count; i++) {
 		ASTNode *child = root->children[i];
 		if (child != NULL && child->type == AST_FUNCTION) {
 			gen_function(child);

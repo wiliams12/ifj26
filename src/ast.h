@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "data_type.h"
+#include "var_type.h"
 #include "error.h"
 #include "scanner.h"
 

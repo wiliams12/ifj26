@@ -59,7 +59,7 @@ typedef struct ASTNode {
     bool is_mutable;
 
     //filled in by sematic analysis
-    var_type var_data;
+    var_type data_type;
     int var_id;
 
 } ASTNode;

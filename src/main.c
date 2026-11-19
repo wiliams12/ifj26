@@ -5,7 +5,6 @@
 // is the error code (0 = success).
 //AI GENERATED CODE USING PERPLEXITY- prompt: This is current version of the translator. Please rewrite our main so it works with the rest of the translator.
 
-
 #include <stdio.h>
 #include <string.h>
 
@@ -111,7 +110,7 @@ int main(void) {
         return err;
     }
 
-    // 3. semantic analysis (reports errors itself through error_exit)
+    // 3. semantic analysis (reports most errors itself through error_exit)
     err = semantic_check(root);
     if (err != ERR_NONE) {
         fprintf(stderr, "Semantic analysis failed, error code %d.\n", err);

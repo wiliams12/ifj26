@@ -77,7 +77,13 @@ static ErrorCode parse_term(Parser *parser, ASTNode **node) {
                 goto cleanup;
             }
 
-            term = ast_create(AST_IDENTIFIER, parser->current_token.value);
+            // the scanner returns true/false as identifiers: they are literals
+            bool is_bool_literal =
+                strcmp(parser->current_token.value, "true") == 0 ||
+                strcmp(parser->current_token.value, "false") == 0;
+
+            term = ast_create(is_bool_literal ? AST_LITERAL : AST_IDENTIFIER,
+                              parser->current_token.value);
             if (term == NULL) {
                 err = ERR_INTERNAL;
                 goto cleanup;

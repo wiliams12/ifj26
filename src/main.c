@@ -1,7 +1,7 @@
 #include "scanner.h"
 #include <stdio.h>
 
-int main() {
+int main(void) {
     //! Not on a stdin basis !!
     FILE *input = fopen("./ifj26.txt", "r");
     if (input == NULL) {

@@ -1,0 +1,10 @@
+import ifj26.*
+
+@main
+def run(): Unit =
+    // line
+    print(1) // trailing
+    /* block */ print(2)
+    /* multi
+    line */
+    print(3)

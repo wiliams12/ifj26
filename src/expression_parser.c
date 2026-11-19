@@ -1,162 +1,144 @@
 // Marco Suga - xsugama00
+
+// Expression parser based on bottom-up precedence syntax analysis.
+// Operators, parentheses and operands are driven by the precedence table
+// below (rows = nearest terminal on the stack, columns = input symbol).
+// Operands (literals, identifiers, calls, if-expressions, member chains)
+// are parsed by parse_term and pushed on the stack as OPERAND terminals.
+
 #include <stdlib.h>
+#include <string.h>
 
 #include "error.h"
 #include "expression_parser.h"
 #include "ast.h"
-
-// Operator precedence levels.
-// Higher value means higher precedence.
-#define PREC_EQUALITY 1
-#define PREC_RELATIONAL 2
-#define PREC_ADDITIVE 3
-#define PREC_MULTIPLICATIVE 4
-#define PREC_UNARY 5
+#include "parser_stack.h"
 
 // Private function declarations
 static ErrorCode parse_term(Parser *parser, ASTNode **node);
-static ErrorCode parse_prefix(Parser *parser, ASTNode **node);
-static ErrorCode parse_expression_precedence(Parser *parser, ASTNode **node,
-                                             int min_precedence);
-
-static int get_operator_precedence(enum token_type type);
-static bool is_relational_operator(enum token_type type);
-static bool is_non_associative_operator(enum token_type type);
 static const char *get_operator_name(enum token_type type);
 
-// Parses a basic expression term
+
+
+// Parses an operand: literal, identifier, function call, if-expression, followed by chained member accesses
+// Parentheses are NOT handled here, the precedence table handles them
 static ErrorCode parse_term(Parser *parser, ASTNode **node) {
     ErrorCode err;
     ASTNode *term = NULL;
+    ASTNode *member = NULL;
+    const char *member_name;
 
     if (parser == NULL || node == NULL)
         return ERR_INTERNAL;
 
     *node = NULL;
 
-    // literal
-    if (parser_check(parser, TOK_LITERAL)) {
-        if (parser->current_token.value == NULL)
-            return ERR_INTERNAL;
+    if (parser_check(parser, TOK_KW_IF)) {
+        err = parse_if(parser, &term);
+        if (err != ERR_NONE)
+            goto cleanup;
+    }
+    else if (parser_check(parser, TOK_LITERAL) ||
+             (parser_check(parser, TOK_KW_BOOLEAN) &&
+              parser->current_token.value != NULL &&
+              (strcmp(parser->current_token.value, "true") == 0 ||
+               strcmp(parser->current_token.value, "false") == 0))) {
+
+        if (parser->current_token.value == NULL) {
+            err = ERR_INTERNAL;
+            goto cleanup;
+        }
 
         term = ast_create(AST_LITERAL, parser->current_token.value);
-        if (term == NULL)
-            return ERR_INTERNAL;
-
-        err = parser_advance(parser);
-        if (err != ERR_NONE) {
-            ast_free(term);
-            return err;
+        if (term == NULL) {
+            err = ERR_INTERNAL;
+            goto cleanup;
         }
 
-        *node = term;
-        return ERR_NONE;
-    }
-
-    // ID
-    if (parser_check(parser, TOK_IDENTIFIER)) {
-        if (parser->current_token.value == NULL)
-            return ERR_INTERNAL;
-
-        term = ast_create(AST_IDENTIFIER, parser->current_token.value);
-        if (term == NULL)
-            return ERR_INTERNAL;
-
-        err = parser_advance(parser);
-        if (err != ERR_NONE) {
-            ast_free(term);
-            return err;
-        }
-
-        *node = term;
-        return ERR_NONE;
-    }
-
-        // "()" or expression in parentheses
-    if (parser_check(parser, TOK_L_PARENTHESIS)) {
         err = parser_advance(parser);
         if (err != ERR_NONE)
-            return err;
+            goto cleanup;
+    }
+    else if (parser_check(parser, TOK_IDENTIFIER)) {
+        const struct Token *lookahead = parser_peek(parser);
 
-        //empty parentheses represent Unit literal
-        if (parser_check(parser, TOK_R_PARENTHESIS)) {
-            term = ast_create(AST_LITERAL, NULL);
-            if (term == NULL)
-                return ERR_INTERNAL;
+        if (lookahead == NULL) {
+            err = ERR_INTERNAL;
+            goto cleanup;
+        }
 
-            err = parser_advance(parser);
-            if (err != ERR_NONE) {
-                ast_free(term);
-                return err;
+        if (lookahead->type == TOK_L_PARENTHESIS) {
+            err = parse_function_call(parser, &term);
+            if (err != ERR_NONE)
+                goto cleanup;
+        } else {
+            if (parser->current_token.value == NULL) {
+                err = ERR_INTERNAL;
+                goto cleanup;
             }
 
-            *node = term;
-            return ERR_NONE;
+            term = ast_create(AST_IDENTIFIER, parser->current_token.value);
+            if (term == NULL) {
+                err = ERR_INTERNAL;
+                goto cleanup;
+            }
+
+            err = parser_advance(parser);
+            if (err != ERR_NONE)
+                goto cleanup;
         }
-
-        //parse expression inside parentheses
-        err = parse_expression(parser, &term);
-        if (err != ERR_NONE)
-            goto cleanup;
-
-        //expect closing parenthesis
-        err = parser_expect(parser, TOK_R_PARENTHESIS);
-        if (err != ERR_NONE)
-            goto cleanup;
-
-        //parentheses do not create an AST node
-        *node = term;
-        return ERR_NONE;
+    }
+    else {
+        return ERR_SYNTAX;
     }
 
-    // No valid term found
-    return ERR_SYNTAX;
+    while (parser_check(parser, TOK_DOT)) {
+        err = parser_advance(parser);
+        if (err != ERR_NONE)
+            goto cleanup;
+
+        if (!parser_check(parser, TOK_IDENTIFIER)) {
+            err = ERR_SYNTAX;
+            goto cleanup;
+        }
+
+        if (parser->current_token.value == NULL) {
+            err = ERR_INTERNAL;
+            goto cleanup;
+        }
+
+        member_name = parser->current_token.value;
+
+        member = ast_create(AST_MEMBER_ACCESS, member_name);
+        if (member == NULL) {
+            err = ERR_INTERNAL;
+            goto cleanup;
+        }
+
+        err = parser_advance(parser);
+        if (err != ERR_NONE)
+            goto cleanup;
+
+        err = ast_add_child(member, term);
+        if (err != ERR_NONE)
+            goto cleanup;
+
+        term = NULL;
+        term = member;
+        member = NULL;
+    }
+
+    *node = term;
+    return ERR_NONE;
 
 cleanup:
     ast_free(term);
+    ast_free(member);
     return err;
 }
 
-// Returns the precedence of a binary operator.
-// Returns 0 if the token is not a binary operator.
-static int get_operator_precedence(enum token_type type) {
-    switch (type) {
-    case TOK_EQ_EQ:
-    case TOK_NOT_EQ:
-        return PREC_EQUALITY;
 
-    case TOK_LESS:
-    case TOK_LESS_EQ:
-    case TOK_GREATER:
-    case TOK_GREATER_EQ:
-        return PREC_RELATIONAL;
-
-    case TOK_PLUS:
-    case TOK_MINUS:
-        return PREC_ADDITIVE;
-
-    case TOK_MUL:
-    case TOK_DIV:
-        return PREC_MULTIPLICATIVE;
-
-    default:
-        return 0;
-    }
-}
-
-// Checks whether an operator is relational.
-static bool is_relational_operator(enum token_type type) {
-    return type == TOK_LESS || type == TOK_LESS_EQ || type == TOK_GREATER ||
-           type == TOK_GREATER_EQ;
-}
-
-// Checks whether an operator is non-associative.
-static bool is_non_associative_operator(enum token_type type) {
-    return is_relational_operator(type) || type == TOK_EQ_EQ ||
-           type == TOK_NOT_EQ;
-}
-
-// Returns the textual representation of an operator.
+// Returns the textual representation of an operator
 static const char *get_operator_name(enum token_type type) {
     switch (type) {
     case TOK_PLUS:
@@ -188,148 +170,425 @@ static const char *get_operator_name(enum token_type type) {
 
     case TOK_NOT_EQ:
         return "!=";
+        
+    case TOK_NOT:
+        return "!";
+
+    case TOK_AND:
+        return "&&";
+
+    case TOK_OR:
+        return "||";
 
     default:
         return NULL;
     }
 }
 
-// Parses unary operators and terms
-static ErrorCode parse_prefix(Parser *parser, ASTNode **node) {
-    ErrorCode err;
-    ASTNode *unary = NULL;
-    ASTNode *operand = NULL;
-    const char *operator_name;
 
-    if (parser == NULL || node == NULL)
+// Precedence table
+// '<' shift with handle marker, '=' shift without marker, '>' reduce,
+// 'X' syntax error, 'A' accept (valid only for stack "$ E").
+typedef enum {
+    SYM_MUL,
+    SYM_ADD,
+    SYM_REL,
+    SYM_EQ,
+    SYM_AND,
+    SYM_OR,
+    SYM_UNARY,
+    SYM_LPAREN,
+    SYM_RPAREN,
+    SYM_OPERAND,
+    SYM_END,
+    SYM_COUNT
+} PrecSymbol;
+
+static const char prec_table[SYM_COUNT][SYM_COUNT] = {
+    //              MUL  ADD  REL  EQ   AND  OR   UN   LP   RP   OPE  END
+    /* MUL     */ { '>', '>', '>', '>', '>', '>', '<', '<', '>', '<', '>' },
+    /* ADD     */ { '<', '>', '>', '>', '>', '>', '<', '<', '>', '<', '>' },
+    /* REL     */ { '<', '<', 'X', '>', '>', '>', '<', '<', '>', '<', '>' },
+    /* EQ      */ { '<', '<', '<', 'X', '>', '>', '<', '<', '>', '<', '>' },
+    /* AND     */ { '<', '<', '<', '<', '>', '>', '<', '<', '>', '<', '>' },
+    /* OR      */ { '<', '<', '<', '<', '<', '>', '<', '<', '>', '<', '>' },
+    /* UNARY   */ { '>', '>', '>', '>', '>', '>', '<', '<', '>', '<', '>' },
+    /* LPAREN  */ { '<', '<', '<', '<', '<', '<', '<', '<', '=', '<', 'X' },
+    /* RPAREN  */ { '>', '>', '>', '>', '>', '>', 'X', 'X', '>', 'X', '>' },
+    /* OPERAND */ { '>', '>', '>', '>', '>', '>', 'X', 'X', '>', 'X', '>' },
+    /* END     */ { '<', '<', '<', '<', '<', '<', '<', '<', 'X', '<', 'A' },
+};
+
+// Binary operator -> table symbol; SYM_COUNT if the token is not one
+static PrecSymbol operator_symbol(enum token_type type) {
+    switch (type) {
+    case TOK_MUL:
+    case TOK_DIV:
+        return SYM_MUL;
+    case TOK_PLUS:
+    case TOK_MINUS:
+        return SYM_ADD;
+    case TOK_LESS:
+    case TOK_LESS_EQ:
+    case TOK_GREATER:
+    case TOK_GREATER_EQ:
+        return SYM_REL;
+    case TOK_EQ_EQ:
+    case TOK_NOT_EQ:
+        return SYM_EQ;
+    case TOK_AND:
+        return SYM_AND;
+    case TOK_OR:
+        return SYM_OR;
+    default:
+        return SYM_COUNT;
+    }
+}
+
+static bool is_binary_symbol(PrecSymbol symbol) {
+    return symbol <= SYM_OR;
+}
+
+// Table symbol of a terminal stored on the stack
+static PrecSymbol item_symbol(const ParserStackItem *item) {
+    PrecSymbol symbol;
+
+    if (item->is_unary)
+        return SYM_UNARY;
+
+    if (item->token == TOK_EOF)
+        return SYM_END;
+
+    if (item->token == TOK_L_PARENTHESIS)
+        return SYM_LPAREN;
+
+    if (item->token == TOK_R_PARENTHESIS)
+        return SYM_RPAREN;
+
+    symbol = operator_symbol(item->token);
+    if (symbol != SYM_COUNT)
+        return symbol;
+
+    return SYM_OPERAND;
+}
+
+// Does the current token start an operand?
+static bool starts_operand(const Parser *parser) {
+    switch (parser->current_token.type) {
+    case TOK_LITERAL:
+    case TOK_IDENTIFIER:
+    case TOK_KW_IF:
+        return true;
+    case TOK_KW_BOOLEAN:
+        return parser->current_token.value != NULL &&
+               (strcmp(parser->current_token.value, "true") == 0 ||
+                strcmp(parser->current_token.value, "false") == 0);
+    default:
+        return false;
+    }
+}
+
+// True if the last thing seen is an operand or a closing parenthesis
+static bool after_operand(const ParserStack *stack) {
+    ParserStackItem top;
+
+    if (!parser_stack_top(stack, &top))
+        return false;
+
+    if (top.type == PARSER_STACK_NONTERMINAL)
+        return true;
+
+    if (top.type == PARSER_STACK_TERMINAL) {
+        PrecSymbol symbol = item_symbol(&top);
+        return symbol == SYM_OPERAND || symbol == SYM_RPAREN;
+    }
+
+    return false;
+}
+
+// Maps the current input token to a column of the precedence table.
+// Any token that cannot continue the expression is SYM_END.
+static PrecSymbol classify_input(const Parser *parser, const ParserStack *stack, int paren_depth) {
+    enum token_type type = parser->current_token.type;
+    PrecSymbol symbol;
+
+    if (!after_operand(stack)) {
+        if (type == TOK_PLUS || type == TOK_MINUS || type == TOK_NOT)
+            return SYM_UNARY;
+
+        if (starts_operand(parser))
+            return SYM_OPERAND;
+    }
+
+    if (type == TOK_L_PARENTHESIS)
+        return SYM_LPAREN;
+
+    // A ')' without an open '(' belongs to the caller (e.g. a function call)
+    if (type == TOK_R_PARENTHESIS)
+        return paren_depth > 0 ? SYM_RPAREN : SYM_END;
+
+    symbol = operator_symbol(type);
+    if (symbol != SYM_COUNT)
+        return symbol;
+
+    return SYM_END;
+}
+
+// Shift: optionally insert a handle marker, then push the input symbol
+static ErrorCode shift(Parser *parser, ParserStack *stack, PrecSymbol input, bool insert_marker, int *paren_depth) {
+    ErrorCode err;
+
+    if (insert_marker && !parser_stack_insert_marker(stack))
         return ERR_INTERNAL;
 
-    *node = NULL;
+    if (input == SYM_OPERAND) {
+        ASTNode *operand = NULL;
 
-    if (parser_check(parser, TOK_PLUS) || parser_check(parser, TOK_MINUS)) {
+        err = parse_term(parser, &operand);
+        if (err != ERR_NONE)
+            return err;
 
-        operator_name = get_operator_name(parser->current_token.type);
-
-        unary = ast_create(AST_UNARY_OP, operator_name);
-        if (unary == NULL)
+        if (!parser_stack_push_terminal_node(stack, TOK_IDENTIFIER, false, operand)) {
+            ast_free(operand);
             return ERR_INTERNAL;
+        }
 
-        err = parser_advance(parser);
-        if (err != ERR_NONE)
-            goto cleanup;
-
-        // Parse the operand recursively.
-        err = parse_prefix(parser, &operand);
-        if (err != ERR_NONE)
-            goto cleanup;
-
-        err = ast_add_child(unary, operand);
-        if (err != ERR_NONE)
-            goto cleanup;
-
-        operand = NULL;
-
-        *node = unary;
         return ERR_NONE;
     }
 
-    return parse_term(parser, node);
+    if (!parser_stack_push_terminal(stack, parser->current_token.type, input == SYM_UNARY))
+        return ERR_INTERNAL;
 
-cleanup:
-    ast_free(unary);
-    ast_free(operand);
-    return err;
+    if (input == SYM_LPAREN)
+        (*paren_depth)++;
+    else if (input == SYM_RPAREN)
+        (*paren_depth)--;
+
+    return parser_advance(parser);
 }
 
-// Parses an expression using precedence climbing
-static ErrorCode parse_expression_precedence(Parser *parser, ASTNode **node,
-                                             int min_precedence) {
+// Reduce: replace the handle after the last marker by one expression E
+static ErrorCode reduce(ParserStack *stack) {
     ErrorCode err;
-    ASTNode *left = NULL;
-    ASTNode *right = NULL;
-    ASTNode *binary = NULL;
+    ParserStackItem discarded;
+    ASTNode *result = NULL;
+    size_t marker;
+    size_t count;
+    ParserStackItem *handle;
 
-    enum token_type operator_type;
-    int precedence;
-    const char *operator_name;
+    if (!parser_stack_last_marker_index(stack, &marker))
+        return ERR_SYNTAX;
 
-    if (parser == NULL || node == NULL)
+    count = stack->size - marker - 1;
+    handle = &stack->items[marker + 1];
+
+    if (count == 1 && handle[0].type == PARSER_STACK_TERMINAL &&
+        item_symbol(&handle[0]) == SYM_OPERAND && handle[0].node != NULL) {
+        // E -> operand
+        result = handle[0].node;
+        handle[0].node = NULL;
+
+    } else if (count == 2 && handle[0].type == PARSER_STACK_TERMINAL &&
+               handle[0].is_unary && handle[1].type == PARSER_STACK_NONTERMINAL) {
+        // E -> unary E
+        result = ast_create(AST_UNARY_OP, get_operator_name(handle[0].token));
+        if (result == NULL)
+            return ERR_INTERNAL;
+
+        err = ast_add_child(result, handle[1].node);
+        if (err != ERR_NONE) {
+            ast_free(result);
+            return err;
+        }
+
+        handle[1].node = NULL;
+
+    } else if (count == 3 && handle[0].type == PARSER_STACK_NONTERMINAL &&
+               handle[1].type == PARSER_STACK_TERMINAL && !handle[1].is_unary &&
+               is_binary_symbol(item_symbol(&handle[1])) &&
+               handle[2].type == PARSER_STACK_NONTERMINAL) {
+        // E -> E op E
+        result = ast_create(AST_BINARY_OP, get_operator_name(handle[1].token));
+        if (result == NULL)
+            return ERR_INTERNAL;
+
+        err = ast_add_child(result, handle[0].node);
+        if (err != ERR_NONE) {
+            ast_free(result);
+            return err;
+        }
+
+        handle[0].node = NULL;
+
+        err = ast_add_child(result, handle[2].node);
+        if (err != ERR_NONE) {
+            ast_free(result);
+            return err;
+        }
+
+        handle[2].node = NULL;
+
+    } else if (count == 3 && handle[0].type == PARSER_STACK_TERMINAL &&
+               item_symbol(&handle[0]) == SYM_LPAREN &&
+               handle[1].type == PARSER_STACK_NONTERMINAL &&
+               handle[2].type == PARSER_STACK_TERMINAL &&
+               item_symbol(&handle[2]) == SYM_RPAREN) {
+        // E -> ( E )
+        result = handle[1].node;
+        handle[1].node = NULL;
+
+    } else {
+        // Handle does not match any rule
+        return ERR_SYNTAX;
+    }
+
+    // Remove the handle and its marker; their subtrees were moved into result
+    for (size_t i = 0; i < count + 1; i++)
+        parser_stack_pop(stack, &discarded);
+
+    if (!parser_stack_push_node(stack, result)) {
+        ast_free(result);
         return ERR_INTERNAL;
+    }
+
+    return ERR_NONE;
+}
+
+// Member access after a parenthesized expression: (a + b).toString
+static ErrorCode apply_member_access(Parser *parser, ParserStack *stack) {
+    ErrorCode err;
+
+    while (parser_check(parser, TOK_DOT)) {
+        ASTNode *member;
+        ParserStackItem *top;
+
+        err = parser_advance(parser);
+        if (err != ERR_NONE)
+            return err;
+
+        if (!parser_check(parser, TOK_IDENTIFIER))
+            return ERR_SYNTAX;
+
+        if (parser->current_token.value == NULL)
+            return ERR_INTERNAL;
+
+        if (stack->size == 0)
+            return ERR_INTERNAL;
+
+        top = &stack->items[stack->size - 1];
+        if (top->type != PARSER_STACK_NONTERMINAL)
+            return ERR_INTERNAL;
+
+        member = ast_create(AST_MEMBER_ACCESS, parser->current_token.value);
+        if (member == NULL)
+            return ERR_INTERNAL;
+
+        err = parser_advance(parser);
+        if (err != ERR_NONE) {
+            ast_free(member);
+            return err;
+        }
+
+        err = ast_add_child(member, top->node);
+        if (err != ERR_NONE) {
+            ast_free(member);
+            return err;
+        }
+
+        top->node = member;
+    }
+
+    return ERR_NONE;
+}
+
+// Main loop of the precedence syntax analysis
+static ErrorCode parse_expression_table(Parser *parser, ASTNode **node) {
+    ErrorCode err = ERR_NONE;
+    ParserStack stack;
+    int paren_depth = 0;
 
     *node = NULL;
 
-    // Parse the left operand
-    err = parse_prefix(parser, &left);
-    if (err != ERR_NONE)
-        goto cleanup;
+    if (!parser_stack_init(&stack))
+        return ERR_INTERNAL;
 
-    // Process binary operators
+    // Bottom of the stack: the end marker $
+    if (!parser_stack_push_terminal(&stack, TOK_EOF, false)) {
+        parser_stack_free(&stack);
+        return ERR_INTERNAL;
+    }
+
     while (true) {
-        operator_type = parser->current_token.type;
-        precedence = get_operator_precedence(operator_type);
+        ParserStackItem top_item;
+        PrecSymbol input;
+        PrecSymbol top;
 
-        // No operator or operator with insufficient precedence
-        if (precedence < min_precedence || precedence == 0)
+        // Member access directly after ')' applies to the whole (E)
+        if (parser_check(parser, TOK_DOT) &&
+            parser_stack_top(&stack, &top_item) &&
+            top_item.type == PARSER_STACK_TERMINAL &&
+            item_symbol(&top_item) == SYM_RPAREN) {
+
+            err = reduce(&stack);
+            if (err != ERR_NONE)
+                goto cleanup;
+
+            err = apply_member_access(parser, &stack);
+            if (err != ERR_NONE)
+                goto cleanup;
+
+            continue;
+        }
+
+        input = classify_input(parser, &stack, paren_depth);
+
+        if (!parser_stack_top_terminal(&stack, &top_item)) {
+            err = ERR_INTERNAL;
+            goto cleanup;
+        }
+
+        top = item_symbol(&top_item);
+
+        switch (prec_table[top][input]) {
+        case '<':
+            err = shift(parser, &stack, input, true, &paren_depth);
+            if (err != ERR_NONE)
+                goto cleanup;
             break;
 
-        operator_name = get_operator_name(operator_type);
-        if (operator_name == NULL) {
-            err = ERR_INTERNAL;
-            goto cleanup;
-        }
+        case '=':
+            err = shift(parser, &stack, input, false, &paren_depth);
+            if (err != ERR_NONE)
+                goto cleanup;
+            break;
 
-        // Consume the operator
-        err = parser_advance(parser);
-        if (err != ERR_NONE)
-            goto cleanup;
+        case '>':
+            err = reduce(&stack);
+            if (err != ERR_NONE)
+                goto cleanup;
+            break;
 
-        // Parse the right operand
-        // Adding 1 makes binary operators left-associative
-        err = parse_expression_precedence(parser, &right, precedence + 1);
+        case 'A':
+            // Success only for the stack "$ E"
+            if (stack.size != 2 || stack.items[1].type != PARSER_STACK_NONTERMINAL) {
+                err = ERR_SYNTAX;
+                goto cleanup;
+            }
 
-        if (err != ERR_NONE)
-            goto cleanup;
-
-        // Create binary operation node
-        binary = ast_create(AST_BINARY_OP, operator_name);
-        if (binary == NULL) {
-            err = ERR_INTERNAL;
-            goto cleanup;
-        }
-
-        err = ast_add_child(binary, left);
-        if (err != ERR_NONE)
+            *node = stack.items[1].node;
+            stack.items[1].node = NULL;
+            err = ERR_NONE;
             goto cleanup;
 
-        left = NULL;
-
-        err = ast_add_child(binary, right);
-        if (err != ERR_NONE)
-            goto cleanup;
-
-        right = NULL;
-
-        left = binary;
-        binary = NULL;
-
-        // Relational and equality operators are non-associative
-        // Reject another operator from the same precedence group
-        if (is_non_associative_operator(operator_type) &&
-            get_operator_precedence(parser->current_token.type) == precedence) {
-
+        default:
             err = ERR_SYNTAX;
             goto cleanup;
         }
     }
 
-    *node = left;
-    return ERR_NONE;
-
 cleanup:
-    ast_free(left);
-    ast_free(right);
-    ast_free(binary);
-
+    parser_stack_free_nodes(&stack);
+    parser_stack_free(&stack);
     return err;
 }
 
@@ -340,5 +599,5 @@ ErrorCode parse_expression(Parser *parser, ASTNode **node) {
 
     *node = NULL;
 
-    return parse_expression_precedence(parser, node, PREC_EQUALITY);
+    return parse_expression_table(parser, node);
 }

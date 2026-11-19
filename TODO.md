@@ -8,4 +8,6 @@
 - [ ] Blokové schéma do dokumentace
 - [ ] Add MAKE file for testing
 - [ ] Test the MAKE on Merlin
+- [ ] Run is_it_ok.sh from moodle
+
 

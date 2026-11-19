@@ -28,7 +28,8 @@ bool parser_match(Parser *parser, enum token_type type);
 ErrorCode parser_expect(Parser *parser, enum token_type type);
 
 ErrorCode parse_program(Parser *parser, ASTNode **root);
-
+ErrorCode parse_function_call(Parser *parser, ASTNode **node);
+ErrorCode parse_if(Parser *parser, ASTNode **node);
 
 
 #endif

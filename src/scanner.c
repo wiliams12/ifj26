@@ -409,7 +409,7 @@ struct Token next_token(FILE *input) {
                 ungetc(current, input);
 
                 // compare with keywords
-                value[stored] = '\0';
+                store_value('\0', &capacity, &stored, &value);
                 for (int i = 0; i < KEYWORDS_LENGTH; i++) {
                     if (strcmp(value, keywords[i]) == 0) {
                         return return_value(value, stored, keyword_types[i],

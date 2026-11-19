@@ -1,4 +1,5 @@
+#!/bin/sh
+
 # Vilém Učík - xucikvi00
 
-#!/bin/sh
-gcc -Wall -Wextra -std=c11 src/*.c -o scanner_build
+gcc -std=c11 -Wall -Wextra -pedantic src/*.c -I./src -I./test -o compiler_test_build

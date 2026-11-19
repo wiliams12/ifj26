@@ -6,9 +6,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "var_type.h"
 #include "error.h"
 #include "scanner.h"
+#include "var_type.h"
 
 // Types of nodes used in the AST
 typedef enum {
@@ -40,8 +40,6 @@ typedef enum {
 
 } ASTNodeType;
 
-
-
 // Structure representing one node of the AST
 typedef struct ASTNode {
     ASTNodeType type;
@@ -58,8 +56,8 @@ typedef struct ASTNode {
     bool is_main;
     bool is_mutable;
 
-    //filled in by sematic analysis
-    var_type var_data;
+    // filled in by sematic analysis
+    var_type data_type;
     int var_id;
 
 } ASTNode;

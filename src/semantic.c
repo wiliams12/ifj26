@@ -38,7 +38,6 @@ static ErrorCode expression_check(ASTNode *expression);
 static ErrorCode get_expression_type( ASTNode *expression, var_type *result_type);
 
 // helper functions
-
 static var_type convert_type(const char *name) {
     if (name == NULL) return TYPE_UNKNOWN;
     if (strcmp(name, "Int") == 0)    return TYPE_INT;
@@ -172,6 +171,7 @@ static ErrorCode collect_functions  (ASTNode *program){
     }
 
     function_type = function->children[child_index];
+    function->data_type = data->return_type;
     data->return_type = convert_type(function_type->value);
 
     child_index++;
@@ -313,7 +313,7 @@ static ErrorCode function_check(ASTNode *called_function){
 
 // created by claude
 static ErrorCode function_body_check(ASTNode *function){
-    if (function == NULL || function->children_count < 3){
+    if (function == NULL || function->children_count < 2){
         error_exit("Invalid function node", ERR_INTERNAL, __LINE__);
     }
 
@@ -501,6 +501,24 @@ static ErrorCode expression_check(ASTNode *expression)
 
             node_t *variable = scope_stack_search(&scope_stack, expression->value);
 
+            // even if the variable is NULL, it could be a function call without 
+            // function parameters
+            
+            if (variable == NULL) {
+                node_t *function_node = symtab_search(symtab, expression->value);
+
+                if (function_node != NULL && function_node->type == FUNCTION) {
+                    data_func_t *function_data = (data_func_t *)function_node->data;
+
+                    //a function that HAS parameter lists (even an empty one: def f(): Int) must be called with them
+                    if (function_data->param_groups_num != 0) {
+                        error_exit("Function used without its argument lists", ERR_ARGUMENTS, __LINE__);
+                    }
+
+                    break;
+                }
+            }
+            
             if (variable == NULL) {
                 error_exit("Undefined variable", ERR_UNDEFINED, __LINE__);
             }
@@ -543,6 +561,7 @@ static ErrorCode expression_check(ASTNode *expression)
             function_check(expression);
             break;
 
+        //valmem extention
         case AST_MEMBER_ACCESS:
             if (expression->children_count != 1) {
                 error_exit("Invalid member access", ERR_INTERNAL, __LINE__);
@@ -569,7 +588,11 @@ static ErrorCode get_expression_type( ASTNode *expression, var_type *result_type
     switch (expression->type) {
 
         case AST_LITERAL:{
-            *result_type = literal_type(expression->value);
+             if (expression->value == NULL) {
+                *result_type = TYPE_UNIT;
+            } else {
+                *result_type = literal_type(expression->value);
+            }
             }
 
             break;
@@ -580,6 +603,16 @@ static ErrorCode get_expression_type( ASTNode *expression, var_type *result_type
             }
 
             node_t *variable_node = scope_stack_search(&scope_stack, expression->value);
+
+            // a function without param list called by its bare name
+            if (variable_node == NULL) {
+                node_t *function_node = symtab_search(symtab, expression->value);
+
+                if (function_node != NULL && function_node->type == FUNCTION) {
+                    *result_type = ((data_func_t *)function_node->data)->return_type;
+                    break;
+                }
+            }
 
             if (variable_node == NULL || variable_node->type != VARIABLE) {
                 error_exit("Undefined variable", ERR_UNDEFINED, __LINE__);
@@ -933,7 +966,7 @@ static ErrorCode cycle_check(ASTNode *cycle_node){
             break;
 
         case AST_IF:{
-            if (cycle_node->children_count < 2 ||
+            if (cycle_node->children_count < 2 || cycle_node->children_count > 3 ||
                 cycle_node->children[0] == NULL ||
                 cycle_node->children[1] == NULL) {
                 error_exit("Invalid if node", ERR_INTERNAL, __LINE__);
@@ -967,7 +1000,7 @@ static ErrorCode cycle_check(ASTNode *cycle_node){
             break;
 
         case AST_FOR:{
-            if (cycle_node->children_count != 4){
+            if (cycle_node->children_count != 6){
                 error_exit("Invalid while node", ERR_INTERNAL, __LINE__);
             }
 
@@ -1014,4 +1047,11 @@ ErrorCode semantic_check(ASTNode *program){
 
     current_function = NULL;
     return ERR_NONE;
+}
+
+
+// for codegen
+
+symtab_t semantic_get_symtab(void){
+    return symtab;
 }

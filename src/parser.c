@@ -57,8 +57,7 @@ void parser_init(Parser *parser, FILE *input) {
     }
 }
 
-// checking if parser has some token after the current one and if so returning
-// it
+// checking if parser has some token after the current one and if so returning it
 const struct Token *parser_peek(const Parser *parser) {
     if (parser == NULL || !parser->has_lookahead)
         return NULL;

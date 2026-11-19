@@ -200,7 +200,7 @@ static ErrorCode block_check (ASTNode *block){
         error_exit("Block node error", ERR_OTHER, __LINE__);
     }
 
-    // each block has its own scope, block checks are called for functions, if, while and for cycles
+    //each block has its own scope, block checks are called for functions, if, while and for cycles
     scope_stack_push(&scope_stack, NULL);
 
     for (size_t i = 0; i < block->children_count; i++){
@@ -301,9 +301,7 @@ static ErrorCode function_check(ASTNode *called_function){
                 
             expression_check(argument); //is the argument defined? in a correct scope? 
             var_type argument_type;
-            get_expression_type(argument, &argument_type); // what does it return?
-
-            var_type parameter_type = function_node_data->param_groups[a].params[p].type;
+            get_expression_type(argument, &argument_type); //what does it return?
 
             if (!type_fits(parameter->type, argument_type)) {
                 error_exit("Incorrect argument type", ERR_ARGUMENTS, __LINE__);
@@ -355,7 +353,7 @@ static ErrorCode builtin_function_check(ASTNode *called_function){
             error_exit("Invalid number of arguments", ERR_ARGUMENTS, __LINE__);
         }
 
-        // any type is accepted
+        //any type is accepted
         expression_check(arguments->children[0]);
         var_type argument_type;
         get_expression_type(arguments->children[0], &argument_type);
@@ -427,7 +425,7 @@ static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index, var_ty
     expression_check(argument);
     get_expression_type(argument, &actual_type);
 
-    // again, int must allow double
+    //int must allow double
     if (!type_fits(expected_type, actual_type)) {
         error_exit("Incorrect built-in argument type", ERR_ARGUMENTS, __LINE__);
     }
@@ -494,7 +492,6 @@ static ErrorCode expression_check(ASTNode *expression)
     switch (expression->type) {
 
         case AST_LITERAL:
-            literal_type(expression->value)
             break;
 
         case AST_IDENTIFIER: {
@@ -572,7 +569,7 @@ static ErrorCode get_expression_type( ASTNode *expression, var_type *result_type
     switch (expression->type) {
 
         case AST_LITERAL:{
-            *result_type(literal_type(expression->value));
+            *result_type = literal_type(expression->value);
             }
 
             break;
@@ -635,7 +632,7 @@ static ErrorCode get_expression_type( ASTNode *expression, var_type *result_type
 
             if (strcmp(expression->value, "!") == 0) {
                 if (operand_type != TYPE_BOOL) {
-                    error_exit("Logical NOT ("!") requires Boolean operand", ERR_TYPE, __LINE__);
+                    error_exit("Logical NOT (!) requires Boolean operand", ERR_TYPE, __LINE__);
                 }
 
                 *result_type = TYPE_BOOL;
@@ -677,12 +674,12 @@ static ErrorCode get_expression_type( ASTNode *expression, var_type *result_type
             //addition
             if (strcmp(op, "+") == 0) {
 
-                // string
+                //string
                 if (left_type == TYPE_STRING && right_type == TYPE_STRING) {
                     *result_type = TYPE_STRING;
                 }
 
-                // numeric
+                //numeric
                 else if ((left_type == TYPE_INT || left_type == TYPE_DOUBLE) &&
                          (right_type == TYPE_INT || right_type == TYPE_DOUBLE)) {
 
@@ -698,7 +695,7 @@ static ErrorCode get_expression_type( ASTNode *expression, var_type *result_type
                 if ((left_type == TYPE_INT || left_type == TYPE_DOUBLE) &&
                    (right_type == TYPE_INT || right_type == TYPE_DOUBLE)){
 
-                    *result_type = ((left_type == TYPE_DOUBLE || right_type == TYPE_DOUBLE) ? TYPE_DOUBLE : TYPE_INT;)
+                    *result_type = ((left_type == TYPE_DOUBLE || right_type == TYPE_DOUBLE) ? TYPE_DOUBLE : TYPE_INT);
                 } else {
                     error_exit("Substraction, multiplication and devision requires numeric opperands", ERR_TYPE, __LINE__);
                 }
@@ -892,9 +889,9 @@ static ErrorCode statement_check(ASTNode *statement){
             if (!type_fits(variable->type, assignment_type)){
                 error_exit("Assigned uncompatible type", ERR_TYPE, __LINE__);
             }
-            }
-
             statement->data_type = variable->type;
+            
+            }
             break;
 
         default:
@@ -926,7 +923,7 @@ static ErrorCode cycle_check(ASTNode *cycle_node){
             var_type while_true;
             get_expression_type(cycle_node->children[0], &while_true);
 
-            if (while_type != TYPE_BOOL) {
+            if (while_true != TYPE_BOOL) {
                 error_exit("While condition must be Boolean", ERR_TYPE, __LINE__);
             }
 
@@ -1000,7 +997,7 @@ static ErrorCode cycle_check(ASTNode *cycle_node){
 // 3. entry point //
 //*******************/
 
-ErrorCode semantic_analyze(ASTNode *program){
+ErrorCode semantic_check(ASTNode *program){
     if (program == NULL){
         error_exit("Invalid program node", ERR_INTERNAL, __LINE__);
     }

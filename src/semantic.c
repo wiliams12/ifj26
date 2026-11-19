@@ -171,8 +171,23 @@ static ErrorCode collect_functions  (ASTNode *program){
     }
 
     function_type = function->children[child_index];
-    function->data_type = data->return_type;
     data->return_type = convert_type(function_type->value);
+    
+    //check main
+    if (data->is_main) {
+        int main_parameters = 0;
+        for (param_group_t *g = data->param_groups; g != NULL; g = g->next) {
+            main_parameters += g->param_num;
+        }
+
+        if (main_parameters != 0) {
+            error_exit("@main must not have parameters", ERR_ARGUMENTS, __LINE__);
+        }
+
+        if (data->return_type != TYPE_UNKNOWN && data->return_type != TYPE_UNIT) {
+            error_exit("@main must return Unit", ERR_TYPE, __LINE__);
+        }
+    }
 
     child_index++;
 
@@ -1010,10 +1025,52 @@ static ErrorCode cycle_check(ASTNode *cycle_node){
                 }
             }
 
-            expression_check(cycle_node->children[0]);
-            expression_check(cycle_node->children[1]);
-            expression_check(cycle_node->children[2]);
-            block_check(cycle_node->children[3]);
+            ASTNode *loop_variable = cycle_node->children[0];
+            ASTNode *step = cycle_node->children[3];
+            ASTNode *guards = cycle_node->children[4];
+
+            if (loop_variable->type != AST_IDENTIFIER || loop_variable->value == NULL ||
+                guards->type != AST_ARGUMENT_LIST) {
+                error_exit("Invalid for node", ERR_INTERNAL, __LINE__);
+            }
+
+            //start, end and step are evaluated once, BEFORE the loop variable exists -> checked outside of
+            //the loop scope; all of them must be Int
+            for (size_t i = 1; i <= 3; i++) {
+                var_type bound_type;
+                expression_check(cycle_node->children[i]);
+                get_expression_type(cycle_node->children[i], &bound_type);
+
+                if (bound_type != TYPE_INT) {
+                    error_exit("For range and step must be Int", ERR_TYPE, __LINE__);
+                }
+            }
+
+            //a LITERAL zero step is error 10, a non-literal step is a runtime error 40 (codegen)
+            if (step->type == AST_LITERAL && step->value != NULL && strcmp(step->value, "0") == 0) {
+                error_exit("For step must not be zero", ERR_OTHER, __LINE__);
+            }
+
+            //scope of the loop variable: new, Int, NOT modifiable
+            scope_stack_push(&scope_stack, NULL);
+            data_var_t *variable = create_variable(TYPE_INT, false, true);
+            scope_stack.top->table = insert_var(scope_stack.top->table, loop_variable->value, variable);
+
+            //guards see the loop variable and must be Boolean
+            for (size_t g = 0; g < guards->children_count; g++) {
+                var_type guard_type;
+                expression_check(guards->children[g]);
+                get_expression_type(guards->children[g], &guard_type);
+
+                if (guard_type != TYPE_BOOL) {
+                    error_exit("For guard must be Boolean", ERR_TYPE, __LINE__);
+                }
+            }
+
+            //the body block pushes its own scope inside the loop scope
+            block_check(cycle_node->children[5]);
+
+            scope_stack_pop(&scope_stack);
             }
             break;
         

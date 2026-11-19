@@ -20,7 +20,7 @@ well
 
 #include "error.h"
 #include "scanner.h"
-#include "stack.h"
+#include "scanner_stack.h"
 
 // Scanner states to manage longer sequences
 enum scanner_state {

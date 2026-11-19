@@ -5,7 +5,7 @@ Simple stack datatype implementation.
 - implemented as a dynamic array
 */
 
-#include "stack.h"
+#include "scanner_stack.h"
 #include <stdio.h>
 #include <stdlib.h>
 

@@ -2,6 +2,7 @@
 #include <stdio.h>
 
 int main() {
+    //! Not on a stdin basis !!
     FILE *input = fopen("./ifj26.txt", "r");
     if (input == NULL) {
         fprintf(stderr, "Error: Could not open ifj26.txt\n");

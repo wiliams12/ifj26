@@ -1,6 +1,7 @@
 src/main
 src/scanner
 src/stack
+src/semantic
 output.txt
 scanner_test_build
 compiler_test_build

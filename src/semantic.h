@@ -6,5 +6,6 @@
 #include "symtable.h"
 
 ErrorCode semantic_check(ASTNode *program);
+symtab_t semantic_get_symtab(void);
 
 #endif

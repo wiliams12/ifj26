@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main
+def run(): Unit =
+    var s = 0
+    for i <- 1 to 4 do
+        s = s + i
+        s = s + 1
+    print(s)

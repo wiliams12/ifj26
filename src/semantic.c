@@ -30,13 +30,23 @@ static ErrorCode cycle_check(ASTNode *control_node);
 // function checking
 static ErrorCode function_check(ASTNode *called_function);
 static ErrorCode builtin_function_check(ASTNode *called_function);
-static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index,
-                                        var_type expected_type);
+static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index, var_type expected_type);
 
 // expression checking
 static ErrorCode expression_check(ASTNode *expression);
-static ErrorCode get_expression_type(ASTNode *expression,
-                                     var_type *result_type);
+static ErrorCode get_expression_type(ASTNode *expression, var_type *result_type);
+
+typedef struct {
+    var_type type;
+    bool returns;
+} block_result_t;
+
+
+// return type block checking
+static block_result_t block_result(ASTNode *block);
+static block_result_t statement_result(ASTNode *statement);
+static block_result_t combine_branches(block_result_t a, block_result_t b);
+
 
 // helper functions
 static var_type convert_type(const char *name) {
@@ -85,6 +95,95 @@ static var_type literal_type(const char *value) {
         return TYPE_DOUBLE;
     return TYPE_STRING;
 }
+
+static block_result_t statement_result(ASTNode *statement) {
+    block_result_t result = {TYPE_UNIT, false};
+
+    switch (statement->type) {
+
+    case AST_RETURN:
+        result.returns = true;
+        break;
+
+    case AST_EXPRESSION_STATEMENT:
+        result.type = statement->data_type;
+        break;
+
+    case AST_FUNCTION_CALL:
+        get_expression_type(statement, &result.type);
+        break;
+
+    case AST_IF: {
+        block_result_t then_result =
+            block_result(statement->children[1]);
+
+        block_result_t else_result = {TYPE_UNIT, false};
+
+        if (statement->children_count == 3) {
+            ASTNode *else_branch = statement->children[2];
+
+            if (else_branch->type == AST_IF) {
+                else_result = statement_result(else_branch);
+            } else {
+                else_result = block_result(else_branch);
+            }
+        }
+
+        result = combine_branches(then_result, else_result);
+        break;
+    }
+
+    default:
+        // Deklarácia, priradenie, while, for -> Unit
+        result.type = TYPE_UNIT;
+        result.returns = false;
+        break;
+    }
+
+    return result;
+}
+
+static block_result_t block_result(ASTNode *block) {
+    block_result_t result = {TYPE_UNIT, false};
+
+    if (block == NULL || block->children_count == 0) {
+        return result;
+    }
+
+    ASTNode *last_statement =
+        block->children[block->children_count - 1];
+
+    return statement_result(last_statement);
+}
+
+static block_result_t combine_branches(block_result_t a,
+                                        block_result_t b) {
+    block_result_t result = {TYPE_UNKNOWN, false};
+
+    if (a.returns && b.returns) {
+        result.returns = true;
+        return result;
+    }
+
+    if (a.returns) {
+        return b;
+    }
+
+    if (b.returns) {
+        return a;
+    }
+
+    if (a.type == b.type) {
+        result.type = a.type;
+    }
+    else if ((a.type == TYPE_INT || a.type == TYPE_DOUBLE) &&
+             (b.type == TYPE_INT || b.type == TYPE_DOUBLE)) {
+        result.type = TYPE_DOUBLE;
+    }
+
+    return result;
+}
+
 
 //***************************/
 // 1. function collection //
@@ -387,7 +486,40 @@ static ErrorCode function_body_check(ASTNode *function) {
         }
     }
 
-    block_check(function->children[function->children_count - 1]);
+    //block_check(function->children[function->children_count - 1]);
+
+    //scope_stack_pop(&scope_stack);
+
+    ASTNode *body = function->children[function->children_count - 1];
+
+    block_check(body);
+
+    // zistíme výsledok tela funkcie
+    block_result_t result = block_result(body);
+
+    // odvodíme alebo skontrolujeme návratový typ
+    if (data->return_type == TYPE_UNKNOWN) {
+
+        // Funkcia bez explicitného typu
+        if (result.type == TYPE_UNKNOWN) {
+            error_exit("Cannot infer return type", ERR_TYPE, __LINE__);
+        }
+
+        data->return_type = result.type;
+    }
+    else if (data->return_type != TYPE_UNIT && !result.returns) {
+
+        // Explicitný návratový typ musí zodpovedať výsledku tela
+        if (result.type == TYPE_UNKNOWN ||
+            !type_fits(data->return_type, result.type)) {
+            error_exit("Function body does not match return type", ERR_TYPE, __LINE__);
+        }
+    }
+
+    // @main musí vracať Unit
+    if (data->is_main && data->return_type != TYPE_UNIT) {
+        error_exit("@main must return Unit", ERR_TYPE, __LINE__);
+    }
 
     scope_stack_pop(&scope_stack);
 

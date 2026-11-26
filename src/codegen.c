@@ -313,12 +313,14 @@ static void gen_expression(ASTNode *expr) {
         var_info *var = get_var(expr->value);
         if (var != NULL) {
             printf("PUSHS LF@%s$%d\n", var->name, var->id);
+        } else if (global_symtab != NULL &&
+                   symtab_search(global_symtab, expr->value) != NULL) {
+            printf("CALL $%s\n", expr->value);
         } else {
             printf("PUSHS LF@%s\n", expr->value);
         }
         break;
     }
-
     case AST_FUNCTION_CALL:
         gen_function_call(expr);
         break;
@@ -464,10 +466,12 @@ static void gen_expression(ASTNode *expr) {
         create_unique_label("if_expr_end", lbl_end, sizeof(lbl_end));
 
         gen_expression(expr->children[0]);
+        /* Check if expression is true */
         printf("PUSHS bool@true\n"
                "JUMPIFNEQS %s\n",
                lbl_else);
 
+        /* If expression is true */
         gen_block(expr->children[1], true);
         if (expr->data_type == TYPE_DOUBLE &&
             expr->children[1]->data_type == TYPE_INT) {
@@ -475,11 +479,15 @@ static void gen_expression(ASTNode *expr) {
         }
         printf("JUMP %s\n", lbl_end);
 
+        /* If expression is false */
         printf("LABEL %s\n", lbl_else);
-        gen_block(expr->children[2], true);
-        if (expr->data_type == TYPE_DOUBLE &&
-            expr->children[2]->data_type == TYPE_INT) {
-            printf("INT2FLOATS\n");
+        /* Check if there even is else */
+        if (expr->children_count > 2 && expr->children[2] != NULL) {
+            gen_block(expr->children[2], true);
+            if (expr->data_type == TYPE_DOUBLE &&
+                expr->children[2]->data_type == TYPE_INT) {
+                printf("INT2FLOATS\n");
+            }
         }
 
         printf("LABEL %s\n", lbl_end);
@@ -805,6 +813,11 @@ static void gen_block(ASTNode *block, bool keep_val) {
         return;
     }
 
+    if (block->type != AST_BLOCK) {
+        gen_func_part(block, keep_val);
+        return;
+    }
+
     depth++;
 
     for (size_t i = 0; i < block->children_count; i++) {
@@ -818,7 +831,6 @@ static void gen_block(ASTNode *block, bool keep_val) {
     }
     depth--;
 }
-
 
 /**
  * @brief Generates the instructions for a user-defined function or '@main'.

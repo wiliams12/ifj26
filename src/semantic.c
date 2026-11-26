@@ -30,7 +30,8 @@ static ErrorCode cycle_check(ASTNode *control_node);
 // function checking
 static ErrorCode function_check(ASTNode *called_function);
 static ErrorCode builtin_function_check(ASTNode *called_function);
-static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index, var_type expected_type);
+static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index,
+                                        var_type expected_type);
 
 // expression checking
 static ErrorCode expression_check(ASTNode *expression);
@@ -252,8 +253,7 @@ static ErrorCode collect_functions(ASTNode *program) {
 
                     ASTNode *previous_group = function->children[l];
                     if (previous_group == NULL) {
-                        error_exit("Invalid parameter group", ERR_OTHER,
-                                   __LINE__);
+                        error_exit("Invalid parameter group", ERR_OTHER, __LINE__);
                     }
 
                     // loop for every parameter in current group
@@ -265,24 +265,20 @@ static ErrorCode collect_functions(ASTNode *program) {
                         ASTNode *previous_param = previous_group->children[k];
                         if (previous_param == NULL || param->value == NULL ||
                             previous_param->value == NULL) {
-                            error_exit("Paramater names not defined",
-                                       ERR_INTERNAL, __LINE__);
+                            error_exit("Paramater names not defined", ERR_INTERNAL, __LINE__);
                         }
                         if (strcmp(param->value, previous_param->value) == 0) {
-                            error_exit("Redefined parameter name",
-                                       ERR_REDEFINED, __LINE__);
+                            error_exit("Redefined parameter name", ERR_REDEFINED, __LINE__);
                         }
                     }
                 }
 
                 var_type parameter_type = convert_type(param_type->value);
                 if (parameter_type == TYPE_UNKNOWN) {
-                    error_exit("Missing parameter type", ERR_INTERNAL,
-                               __LINE__);
+                    error_exit("Missing parameter type", ERR_INTERNAL, __LINE__);
                 }
 
-                add_param_to_group(param_group, param->value,
-                                   convert_type(param_type->value));
+                add_param_to_group(param_group, param->value, convert_type(param_type->value));
             }
 
             child_index++;
@@ -291,8 +287,7 @@ static ErrorCode collect_functions(ASTNode *program) {
         // the next child node must be return type
         if (child_index + 2 != function->children_count ||
             function->children[child_index]->type != AST_TYPE) {
-            error_exit("Invalid function return type node", ERR_OTHER,
-                       __LINE__);
+            error_exit("Invalid function return type node", ERR_OTHER, __LINE__);
         }
 
         function_type = function->children[child_index];
@@ -301,14 +296,12 @@ static ErrorCode collect_functions(ASTNode *program) {
         // check main
         if (data->is_main) {
             int main_parameters = 0;
-            for (param_group_t *g = data->param_groups; g != NULL;
-                 g = g->next) {
+            for (param_group_t *g = data->param_groups; g != NULL; g = g->next) {
                 main_parameters += g->param_num;
             }
 
             if (main_parameters != 0) {
-                error_exit("@main must not have parameters", ERR_ARGUMENTS,
-                           __LINE__);
+                error_exit("@main must not have parameters", ERR_ARGUMENTS, __LINE__);
             }
 
             if (data->return_type != TYPE_UNKNOWN &&
@@ -331,7 +324,6 @@ static ErrorCode collect_functions(ASTNode *program) {
     return ERR_NONE;
 
 }
-
 
 //***********************/
 // 2. block checking //
@@ -432,7 +424,8 @@ static ErrorCode function_check(ASTNode *called_function) {
 
         // check the number of arguments in this list
         if ((int)argument_list->children_count != group->param_num) {
-            error_exit("Incorrect number of arguments in group", ERR_ARGUMENTS, __LINE__);
+            error_exit("Incorrect number of arguments in group", ERR_ARGUMENTS,
+                       __LINE__);
         }
 
         // check each argument
@@ -1220,7 +1213,6 @@ static ErrorCode cycle_check(ASTNode *cycle_node) {
 
     return ERR_NONE;
 }
-
 
 //*******************/
 // 3. entry point //

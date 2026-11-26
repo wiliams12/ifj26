@@ -8,6 +8,7 @@
  * "Create comments based on these rules"
  */
 
+
 #include <stdio.h>
 
 #include "ast.h"
@@ -33,7 +34,8 @@ int main(void) {
 
     ErrorCode err = parse_program(&parser, &ast_root);
     if (err != ERR_NONE) {
-        fprintf(stderr, "Compilation failed during parsing (error code %d).\n", err);
+        fprintf(stderr, "Compilation failed during parsing (error code %d).\n",
+                err);
         ast_free(ast_root);
         parser_free(&parser);
         scanner_free();
@@ -42,7 +44,10 @@ int main(void) {
 
     err = semantic_check(ast_root);
     if (err != ERR_NONE) {
-        fprintf(stderr, "Compilation failed during semantic analysis (error code %d).\n", err);
+        fprintf(
+            stderr,
+            "Compilation failed during semantic analysis (error code %d).\n",
+            err);
         destroy_symt(semantic_get_symtab());
         ast_free(ast_root);
         parser_free(&parser);

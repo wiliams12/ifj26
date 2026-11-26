@@ -113,10 +113,20 @@ const enum token_type keyword_types[KEYWORDS_LENGTH] = {
 // scanner methods
 
 static IntStack indent_stack;
+static int whitespaces = 0;
+static int comment_level = 0;
+static bool dedent_processed = true;
+static bool newline_in_block_comment = false;
+static bool comment_started_at_line_start = false;
 
 void scanner_init(void) {
     stack_init(&indent_stack, 10);
     stack_push(&indent_stack, 0);
+    whitespaces = 0;
+    comment_level = 0;
+    dedent_processed = true;
+    newline_in_block_comment = false;
+    comment_started_at_line_start = false;
 }
 
 void scanner_free(void) {
@@ -461,12 +471,13 @@ struct Token next_token(FILE *input) {
 
             if (is_comment) {
                 dedent_processed = true;
-                whitespaces = 0;
+                comment_started_at_line_start = true;
                 current_state =
-                    STATE_IN_OPERATOR; // handles both operator and comment!!!
+                    STATE_IN_OPERATOR; // handles both operator and comment
                 store_value('/', &capacity, &stored, &value);
                 continue;
             } else {
+                comment_started_at_line_start = false;
                 if (whitespaces == indent_stack.sum) {
                     current_state = STATE_START;
                     dedent_processed = true;
@@ -478,14 +489,6 @@ struct Token next_token(FILE *input) {
                     return return_value(value, stored, TOK_INDENT, false);
                 } else { // whitespaces < indent_stack.sum
                     int diff = indent_stack.sum - whitespaces;
-                    /*
-                        we calculate the difference between the indent on
-                       the stack and the current indent then we check the
-                       top value on the stack whether it is not smaller than
-                       the diff (throw an error otherwise) we pop the value
-                       and repeat, dedent_processed guarantees that no
-                       dedent is omited
-                    */
                     int stack_top;
                     stack_top_value(&indent_stack, &stack_top);
 
@@ -505,17 +508,29 @@ struct Token next_token(FILE *input) {
 
         case STATE_IN_COMMENT:
             if (current == EOF) {
-                dedent_processed = false;
-                whitespaces = 0;
+                comment_started_at_line_start = false;
+                if (indent_stack.sum > 0) {
+                    int _;
+                    stack_pop(&indent_stack, &_);
+                    return return_value(value, stored, TOK_DEDENT, false);
+                }
                 return return_value(value, stored, TOK_EOF, false);
             }
             if (current == '\n') {
-                dedent_processed = false;
                 whitespaces = 0;
+                stored = 0;
+                if (comment_started_at_line_start) {
+                    comment_started_at_line_start = false;
+                    dedent_processed = false;
+                    current_state = STATE_IN_WHITESPACE;
+                    continue;
+                }
+                dedent_processed = false;
                 return return_value(value, stored, TOK_NEWLINE, false);
             } else {
                 continue;
             }
+
         case STATE_IN_COMMENT_MULTILINE:
             if (current == EOF) {
                 error_exit(
@@ -523,14 +538,15 @@ struct Token next_token(FILE *input) {
                     ERR_LEX, __LINE__);
             }
             if (current == '\n') {
-                newline_in_block_comment++;
+                newline_in_block_comment = true;
+                whitespaces = 0;
             } else if (current == '/') {
                 current_state = STATE_IN_COMMENT_OPEN;
             } else if (current == '*') {
                 current_state = STATE_IN_COMMENT_CLOSE;
             }
-
             continue;
+
         case STATE_IN_COMMENT_OPEN:
             if (current == EOF) {
                 error_exit(
@@ -540,11 +556,15 @@ struct Token next_token(FILE *input) {
             if (current == '*') {
                 comment_level++;
                 current_state = STATE_IN_COMMENT_MULTILINE;
-                continue;
-            } else {
+            } else if (current == '\n') {
+                newline_in_block_comment = true;
+                whitespaces = 0;
+                current_state = STATE_IN_COMMENT_MULTILINE;
+            } else if (current != '/') {
                 current_state = STATE_IN_COMMENT_MULTILINE;
             }
             continue;
+
         case STATE_IN_COMMENT_CLOSE:
             if (current == EOF) {
                 error_exit(
@@ -554,18 +574,31 @@ struct Token next_token(FILE *input) {
             if (current == '/') {
                 comment_level--;
                 if (comment_level == 0) {
-                    if (newline_in_block_comment > 0) {
-                        newline_in_block_comment = 0;
+                    stored = 0;
+                    bool had_newline = newline_in_block_comment;
+                    bool at_start = comment_started_at_line_start;
+                    newline_in_block_comment = false;
+                    comment_started_at_line_start = false;
+
+                    if (at_start) {
+
+                        dedent_processed = false;
+                        current_state = STATE_IN_WHITESPACE;
+                    } else if (had_newline) {
                         dedent_processed = false;
                         whitespaces = 0;
                         return return_value(value, stored, TOK_NEWLINE, false);
+                    } else {
+                        current_state = STATE_START;
                     }
-                    current_state = STATE_START;
-                    stored = 0;
                 } else {
                     current_state = STATE_IN_COMMENT_MULTILINE;
                 }
-            } else {
+            } else if (current == '\n') {
+                newline_in_block_comment = true;
+                whitespaces = 0;
+                current_state = STATE_IN_COMMENT_MULTILINE;
+            } else if (current != '*') {
                 current_state = STATE_IN_COMMENT_MULTILINE;
             }
             continue;
@@ -619,6 +652,7 @@ struct Token next_token(FILE *input) {
             }
             current_state = STATE_IN_STRING;
             continue;
+
         case STATE_IN_STRING_TRANSITION:
             if (current == '"') {
                 current_state = STATE_IN_STRING_MULTILINE;

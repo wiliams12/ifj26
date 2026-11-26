@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main
+def run(): Unit =
+    print(true && false)
+    print(" ")
+    print(true || false)
+    print(" ")
+    print(!false)

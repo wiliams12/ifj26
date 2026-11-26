@@ -1,0 +1,6 @@
+import ifj26.*
+
+@main
+def run(): Unit =
+    val d = 1.5 + 2
+    print(toInt(d * 2.0))

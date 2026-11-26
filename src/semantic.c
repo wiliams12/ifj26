@@ -278,6 +278,7 @@ static ErrorCode collect_functions(ASTNode *program) {
                     error_exit("Missing parameter type", ERR_INTERNAL, __LINE__);
                 }
 
+                param->data_type = parameter_type;
                 add_param_to_group(param_group, param->value, convert_type(param_type->value));
             }
 
@@ -292,6 +293,7 @@ static ErrorCode collect_functions(ASTNode *program) {
 
         function_type = function->children[child_index];
         data->return_type = convert_type(function_type->value);
+        function->data_type = data->return_type;
 
         // check main
         if (data->is_main) {
@@ -488,6 +490,9 @@ static ErrorCode function_body_check(ASTNode *function) {
             error_exit("Function body does not match return type", ERR_TYPE, __LINE__);
         }
     }
+
+    function->data_type = data->return_type;
+    body->data_type = result.type;
 
     // @main must return unit
     if (data->is_main && data->return_type != TYPE_UNIT) {
@@ -723,6 +728,27 @@ static ErrorCode expression_check(ASTNode *expression) {
         }
 
         expression_check(expression->children[0]);
+        break;
+
+    case AST_IF:
+        if (expression->children_count < 2 || expression->children_count > 3 ||
+            expression->children[0] == NULL || expression->children[1] == NULL) {
+            error_exit("Invalid if expression", ERR_INTERNAL, __LINE__);
+        }
+
+        expression_check(expression->children[0]);
+        block_check(expression->children[1]);
+
+        if (expression->children_count == 3) {
+            if (expression->children[2] == NULL) {
+                error_exit("Invalid else branch", ERR_INTERNAL, __LINE__);
+            }
+            if (expression->children[2]->type == AST_IF) {
+                expression_check(expression->children[2]);
+            } else {
+                block_check(expression->children[2]);
+            }
+        }
         break;
 
     default:
@@ -976,6 +1002,42 @@ static ErrorCode get_expression_type(ASTNode *expression, var_type *result_type)
             error_exit("Unknown member", ERR_UNDEFINED, __LINE__);
         }
 
+        break;
+    }
+
+    case AST_IF: {
+        if (expression->children_count < 2 || expression->children_count > 3 ||
+            expression->children[0] == NULL || expression->children[1] == NULL) {
+            error_exit("Invalid if expression", ERR_INTERNAL, __LINE__);
+        }
+
+        var_type cond_type;
+        get_expression_type(expression->children[0], &cond_type);
+        if (cond_type != TYPE_BOOL) {
+            error_exit("If condition must be Boolean", ERR_TYPE, __LINE__);
+        }
+
+        block_result_t then_res = block_result(expression->children[1]);
+        expression->children[1]->data_type = then_res.type;
+
+        block_result_t else_res = {TYPE_UNIT, false};
+        if (expression->children_count == 3) {
+            if (expression->children[2] == NULL) {
+                error_exit("Invalid else branch", ERR_INTERNAL, __LINE__);
+            }
+            if (expression->children[2]->type == AST_IF) {
+                var_type else_if_type;
+                get_expression_type(expression->children[2], &else_if_type);
+                else_res.type = else_if_type;
+                else_res.returns = false;
+            } else {
+                else_res = block_result(expression->children[2]);
+            }
+            expression->children[2]->data_type = else_res.type;
+        }
+
+        block_result_t combined = combine_branches(then_res, else_res);
+        *result_type = combined.type;
         break;
     }
 

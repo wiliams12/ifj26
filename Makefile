@@ -1,3 +1,11 @@
+# Project: Compiler implementation for IFJ26 imperative language
+# File: Makefile
+# Authors: Samuel Dinga (xdingas00)
+
+# AI-Generated Segment (Gemini) / Prompt:
+# "Prerob tento makefile tak, ze Makefile je mimo src zlozku a zdrojovy kod je v zlozke src"
+
+
 CC = gcc
 SRC_DIR = src
 CFLAGS = -std=c11 -Wall -Wextra -pedantic -g -I$(SRC_DIR)

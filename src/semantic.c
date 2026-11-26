@@ -41,7 +41,6 @@ typedef struct {
     bool returns;
 } block_result_t;
 
-
 // return type block checking
 static block_result_t block_result(ASTNode *block);
 static block_result_t statement_result(ASTNode *statement);
@@ -74,7 +73,7 @@ static bool type_fits(var_type expected, var_type actual) {
     return expected == TYPE_DOUBLE && actual == TYPE_INT;
 }
 
-// made by claude, differenciate between string, bool, int and double literal
+//made by claude, differenciate between string, bool, int and double literal
 static var_type literal_type(const char *value) {
     if (strcmp(value, "true") == 0 || strcmp(value, "false") == 0)
         return TYPE_BOOL;
@@ -134,7 +133,6 @@ static block_result_t statement_result(ASTNode *statement) {
     }
 
     default:
-        // Deklarácia, priradenie, while, for -> Unit
         result.type = TYPE_UNIT;
         result.returns = false;
         break;
@@ -156,8 +154,7 @@ static block_result_t block_result(ASTNode *block) {
     return statement_result(last_statement);
 }
 
-static block_result_t combine_branches(block_result_t a,
-                                        block_result_t b) {
+static block_result_t combine_branches(block_result_t a, block_result_t b) {
     block_result_t result = {TYPE_UNKNOWN, false};
 
     if (a.returns && b.returns) {
@@ -176,8 +173,7 @@ static block_result_t combine_branches(block_result_t a,
     if (a.type == b.type) {
         result.type = a.type;
     }
-    else if ((a.type == TYPE_INT || a.type == TYPE_DOUBLE) &&
-             (b.type == TYPE_INT || b.type == TYPE_DOUBLE)) {
+    else if ((a.type == TYPE_INT || a.type == TYPE_DOUBLE) && (b.type == TYPE_INT || b.type == TYPE_DOUBLE)) {
         result.type = TYPE_DOUBLE;
     }
 
@@ -188,6 +184,7 @@ static block_result_t combine_branches(block_result_t a,
 //***************************/
 // 1. function collection //
 //***************************/
+
 
 static ErrorCode collect_functions(ASTNode *program) {
 
@@ -218,9 +215,7 @@ static ErrorCode collect_functions(ASTNode *program) {
             error_exit("Function allocation failed", ERR_OTHER, __LINE__);
         }
 
-        data->node = function; // TODO(team) add `struct ASTNode *node;` to
-                               // data_func_t -> which node is this function -
-                               // called from block or program child?
+        data->node = function;
         data->is_main = function->is_main;
         data->is_defined = true;
 
@@ -265,8 +260,7 @@ static ErrorCode collect_functions(ASTNode *program) {
                     for (size_t k = 0; k < previous_group->children_count;
                          k++) {
                         if (l == child_index && k >= p)
-                            break; // dont compare against parameters after the
-                                   // current one
+                            break; // dont compare against parameters after the current one
 
                         ASTNode *previous_param = previous_group->children[k];
                         if (previous_param == NULL || param->value == NULL ||
@@ -334,13 +328,15 @@ static ErrorCode collect_functions(ASTNode *program) {
         // add the checked function and its data to the symtable
         symtab = insert_func(symtab, function->value, data);
     }
-
     return ERR_NONE;
+
 }
+
 
 //***********************/
 // 2. block checking //
 //***********************/
+
 
 static ErrorCode block_check(ASTNode *block) {
 
@@ -348,8 +344,7 @@ static ErrorCode block_check(ASTNode *block) {
         error_exit("Block node error", ERR_OTHER, __LINE__);
     }
 
-    // each block has its own scope, block checks are called for functions, if,
-    // while and for cycles
+    // each block has its own scope, block checks are called for functions, if, while and for cycles
     scope_stack_push(&scope_stack, NULL);
 
     for (size_t i = 0; i < block->children_count; i++) {
@@ -420,11 +415,8 @@ static ErrorCode function_check(ASTNode *called_function) {
 
     // correct number of arguments lists compared to paramters lists
     if ((int)called_function->children_count !=
-        function_node_data->param_groups_num) { //(int) bc we are comapring int
-                                                //and ize_t = converted negative
-                                                //int could become a huge number
-        error_exit("Incorrect number of parameters lists", ERR_ARGUMENTS,
-                   __LINE__);
+        function_node_data->param_groups_num) { //(int) bc we are comapring int and ize_t = converted negative int could become a huge number
+        error_exit("Incorrect number of parameters lists", ERR_ARGUMENTS, __LINE__);
     }
 
     // corect type of arguments in each argument list
@@ -440,22 +432,18 @@ static ErrorCode function_check(ASTNode *called_function) {
 
         // check the number of arguments in this list
         if ((int)argument_list->children_count != group->param_num) {
-            error_exit("Incorrect number of arguments in group", ERR_ARGUMENTS,
-                       __LINE__);
+            error_exit("Incorrect number of arguments in group", ERR_ARGUMENTS, __LINE__);
         }
 
         // check each argument
         param_t *parameter = group->params;
 
-        for (size_t p = 0; p < argument_list->children_count;
-             p++, parameter = parameter->next) {
+        for (size_t p = 0; p < argument_list->children_count; p++, parameter = parameter->next) {
             ASTNode *argument = argument_list->children[p];
 
-            expression_check(
-                argument); // is the argument defined? in a correct scope?
+            expression_check(argument); // is the argument defined? in a correct scope?
             var_type argument_type;
-            get_expression_type(argument,
-                                &argument_type); // what does it return?
+            get_expression_type(argument, &argument_type); // what does it return?
 
             if (!type_fits(parameter->type, argument_type)) {
                 error_exit("Incorrect argument type", ERR_ARGUMENTS, __LINE__);
@@ -465,7 +453,7 @@ static ErrorCode function_check(ASTNode *called_function) {
     return ERR_NONE;
 }
 
-// created by claude
+// created by claude, go through every function body and check
 static ErrorCode function_body_check(ASTNode *function) {
     if (function == NULL || function->children_count < 2) {
         error_exit("Invalid function node", ERR_INTERNAL, __LINE__);
@@ -479,28 +467,20 @@ static ErrorCode function_body_check(ASTNode *function) {
 
     for (param_group_t *g = data->param_groups; g != NULL; g = g->next) {
         for (param_t *p = g->params; p != NULL; p = p->next) {
-            data_var_t *variable = create_variable(
-                p->type, false, true); // parameters are not modifiable (7)
-            scope_stack.top->table =
-                insert_var(scope_stack.top->table, p->name, variable);
+            data_var_t *variable = create_variable(p->type, false, true); // parameters are not modifiable
+            scope_stack.top->table = insert_var(scope_stack.top->table, p->name, variable);
         }
     }
 
-    //block_check(function->children[function->children_count - 1]);
-
-    //scope_stack_pop(&scope_stack);
-
     ASTNode *body = function->children[function->children_count - 1];
-
     block_check(body);
 
-    // zistíme výsledok tela funkcie
     block_result_t result = block_result(body);
 
-    // odvodíme alebo skontrolujeme návratový typ
+    // check return type
     if (data->return_type == TYPE_UNKNOWN) {
 
-        // Funkcia bez explicitného typu
+        // function without explicit type
         if (result.type == TYPE_UNKNOWN) {
             error_exit("Cannot infer return type", ERR_TYPE, __LINE__);
         }
@@ -509,14 +489,14 @@ static ErrorCode function_body_check(ASTNode *function) {
     }
     else if (data->return_type != TYPE_UNIT && !result.returns) {
 
-        // Explicitný návratový typ musí zodpovedať výsledku tela
+        // explicit return type must match the resulting return type of a function body
         if (result.type == TYPE_UNKNOWN ||
             !type_fits(data->return_type, result.type)) {
             error_exit("Function body does not match return type", ERR_TYPE, __LINE__);
         }
     }
 
-    // @main musí vracať Unit
+    // @main must return unit
     if (data->is_main && data->return_type != TYPE_UNIT) {
         error_exit("@main must return Unit", ERR_TYPE, __LINE__);
     }
@@ -528,8 +508,7 @@ static ErrorCode function_body_check(ASTNode *function) {
 
 static ErrorCode builtin_function_check(ASTNode *called_function) {
     if (called_function->children_count != 1) {
-        error_exit("Invalid number of argument groups inside built in function",
-                   ERR_ARGUMENTS, __LINE__);
+        error_exit("Invalid number of argument groups inside built in function", ERR_ARGUMENTS, __LINE__);
     }
 
     ASTNode *arguments = called_function->children[0];
@@ -603,10 +582,8 @@ static ErrorCode builtin_function_check(ASTNode *called_function) {
     return ERR_NONE;
 }
 
-static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index,
-                                        var_type expected_type) {
-    if (arguments == NULL || index >= arguments->children_count ||
-        arguments->children[index] == NULL) {
+static ErrorCode check_builtin_argument(ASTNode *arguments, size_t index, var_type expected_type) {
+    if (arguments == NULL || index >= arguments->children_count || arguments->children[index] == NULL) {
         error_exit("Invalid built-in argument", ERR_ARGUMENTS, __LINE__);
     }
 
@@ -638,8 +615,7 @@ static ErrorCode return_check(ASTNode *return_node) {
     }
 
     if (current_function->return_type == TYPE_UNKNOWN) {
-        error_exit("Return requires an explicit return type", ERR_TYPE,
-                   __LINE__);
+        error_exit("Return requires an explicit return type", ERR_TYPE,  __LINE__);
     }
 
     // empty return
@@ -689,20 +665,16 @@ static ErrorCode expression_check(ASTNode *expression) {
 
         node_t *variable = scope_stack_search(&scope_stack, expression->value);
 
-        // even if the variable is NULL, it could be a function call without
-        // function parameters
-
+        // even if the variable is NULL, it could be a function call without function parameters
         if (variable == NULL) {
             node_t *function_node = symtab_search(symtab, expression->value);
 
             if (function_node != NULL && function_node->type == FUNCTION) {
                 data_func_t *function_data = (data_func_t *)function_node->data;
 
-                // a function that HAS parameter lists (even an empty one: def
-                // f(): Int) must be called with them
+                // a function that HAS parameter lists (even an empty one) must be called with them
                 if (function_data->param_groups_num != 0) {
-                    error_exit("Function used without its argument lists",
-                               ERR_ARGUMENTS, __LINE__);
+                    error_exit("Function used without its argument lists", ERR_ARGUMENTS, __LINE__);
                 }
 
                 break;
@@ -767,8 +739,7 @@ static ErrorCode expression_check(ASTNode *expression) {
     return ERR_NONE;
 }
 
-static ErrorCode get_expression_type(ASTNode *expression,
-                                     var_type *result_type) {
+static ErrorCode get_expression_type(ASTNode *expression, var_type *result_type) {
     if (expression == NULL || result_type == NULL) {
         error_exit("Invalid expression type request", ERR_INTERNAL, __LINE__);
     }
@@ -792,16 +763,14 @@ static ErrorCode get_expression_type(ASTNode *expression,
             error_exit("Invalid identifier", ERR_INTERNAL, __LINE__);
         }
 
-        node_t *variable_node =
-            scope_stack_search(&scope_stack, expression->value);
+        node_t *variable_node = scope_stack_search(&scope_stack, expression->value);
 
         // a function without param list called by its bare name
         if (variable_node == NULL) {
             node_t *function_node = symtab_search(symtab, expression->value);
 
             if (function_node != NULL && function_node->type == FUNCTION) {
-                *result_type =
-                    ((data_func_t *)function_node->data)->return_type;
+                *result_type = ((data_func_t *)function_node->data)->return_type;
                 break;
             }
         }
@@ -856,8 +825,7 @@ static ErrorCode get_expression_type(ASTNode *expression,
 
         if (strcmp(expression->value, "!") == 0) {
             if (operand_type != TYPE_BOOL) {
-                error_exit("Logical NOT (!) requires Boolean operand", ERR_TYPE,
-                           __LINE__);
+                error_exit("Logical NOT (!) requires Boolean operand", ERR_TYPE, __LINE__);
             }
 
             *result_type = TYPE_BOOL;
@@ -867,8 +835,7 @@ static ErrorCode get_expression_type(ASTNode *expression,
                  strcmp(expression->value, "-") == 0) {
 
             if (operand_type != TYPE_INT && operand_type != TYPE_DOUBLE) {
-                error_exit("Unary arithmetic requires numeric operand",
-                           ERR_TYPE, __LINE__);
+                error_exit("Unary arithmetic requires numeric operand", ERR_TYPE, __LINE__);
             }
 
             *result_type = operand_type;
@@ -907,12 +874,9 @@ static ErrorCode get_expression_type(ASTNode *expression,
                      (right_type == TYPE_INT || right_type == TYPE_DOUBLE)) {
 
                 *result_type =
-                    (left_type == TYPE_DOUBLE || right_type == TYPE_DOUBLE)
-                        ? TYPE_DOUBLE
-                        : TYPE_INT;
+                    (left_type == TYPE_DOUBLE || right_type == TYPE_DOUBLE) ? TYPE_DOUBLE : TYPE_INT;
             } else {
-                error_exit("Incompatible operands for addition", ERR_TYPE,
-                           __LINE__);
+                error_exit("Incompatible operands for addition", ERR_TYPE, __LINE__);
             }
         }
 
@@ -922,16 +886,10 @@ static ErrorCode get_expression_type(ASTNode *expression,
             if ((left_type == TYPE_INT || left_type == TYPE_DOUBLE) &&
                 (right_type == TYPE_INT || right_type == TYPE_DOUBLE)) {
 
-                *result_type =
-                    ((left_type == TYPE_DOUBLE || right_type == TYPE_DOUBLE)
-                         ? TYPE_DOUBLE
-                         : TYPE_INT);
+                *result_type = ((left_type == TYPE_DOUBLE || right_type == TYPE_DOUBLE) ? TYPE_DOUBLE : TYPE_INT);
             } else {
-                error_exit("Substraction, multiplication and devision requires "
-                           "numeric opperands",
-                           ERR_TYPE, __LINE__);
+                error_exit("Substraction, multiplication and devision requires numeric opperands", ERR_TYPE, __LINE__);
             }
-
         }
 
         // relations
@@ -946,8 +904,7 @@ static ErrorCode get_expression_type(ASTNode *expression,
                 left_type == TYPE_STRING && right_type == TYPE_STRING;
 
             if (!both_numeric && !both_strings) {
-                error_exit("Incompatible operands for comparison", ERR_TYPE,
-                           __LINE__);
+                error_exit("Incompatible operands for comparison", ERR_TYPE, __LINE__);
             }
 
             *result_type = TYPE_BOOL;
@@ -961,8 +918,7 @@ static ErrorCode get_expression_type(ASTNode *expression,
                 (right_type == TYPE_INT || right_type == TYPE_DOUBLE);
 
             if (left_type != right_type && !both_numeric) {
-                error_exit("Incompatible operands for equality", ERR_TYPE,
-                           __LINE__);
+                error_exit("Incompatible operands for equality", ERR_TYPE, __LINE__);
             }
 
             *result_type = TYPE_BOOL;
@@ -972,8 +928,7 @@ static ErrorCode get_expression_type(ASTNode *expression,
         else if (strcmp(op, "&&") == 0 || strcmp(op, "||") == 0) {
 
             if (left_type != TYPE_BOOL || right_type != TYPE_BOOL) {
-                error_exit("Logical operators require Boolean operands",
-                           ERR_TYPE, __LINE__);
+                error_exit("Logical operators require Boolean operands", ERR_TYPE, __LINE__);
             }
 
             *result_type = TYPE_BOOL;
@@ -1002,8 +957,7 @@ static ErrorCode get_expression_type(ASTNode *expression,
 
         else if (strcmp(expression->value, "toInt") == 0) {
             if (receiver_type != TYPE_DOUBLE) {
-                error_exit("toInt requires Double receiver", ERR_TYPE,
-                           __LINE__);
+                error_exit("toInt requires Double receiver", ERR_TYPE, __LINE__);
             }
 
             *result_type = TYPE_INT;
@@ -1011,8 +965,7 @@ static ErrorCode get_expression_type(ASTNode *expression,
 
         else if (strcmp(expression->value, "floor") == 0) {
             if (receiver_type != TYPE_DOUBLE) {
-                error_exit("floor requires Double receiver", ERR_TYPE,
-                           __LINE__);
+                error_exit("floor requires Double receiver", ERR_TYPE, __LINE__);
             }
 
             *result_type = TYPE_DOUBLE;
@@ -1020,8 +973,7 @@ static ErrorCode get_expression_type(ASTNode *expression,
 
         else if (strcmp(expression->value, "length") == 0) {
             if (receiver_type != TYPE_STRING) {
-                error_exit("length requires String receiver", ERR_TYPE,
-                           __LINE__);
+                error_exit("length requires String receiver", ERR_TYPE, __LINE__);
             }
 
             *result_type = TYPE_INT;
@@ -1079,8 +1031,7 @@ static ErrorCode statement_check(ASTNode *statement) {
 
         if (declared_type != TYPE_UNKNOWN) {
             if (!type_fits(declared_type, init_type)) {
-                error_exit("Initializer does not match the declared type",
-                           ERR_TYPE, __LINE__);
+                error_exit("Initializer does not match the declared type", ERR_TYPE, __LINE__);
             }
 
             variable_type = declared_type;
@@ -1098,14 +1049,12 @@ static ErrorCode statement_check(ASTNode *statement) {
         }
 
         if (symtab_search(scope_stack.top->table, statement->value) != NULL) {
-            error_exit("Variable redefined in the same scope", ERR_REDEFINED,
-                       __LINE__);
+            error_exit("Variable redefined in the same scope", ERR_REDEFINED, __LINE__);
         }
 
         data_var_t *variable =
             create_variable(variable_type, statement->is_mutable, true);
-        scope_stack.top->table =
-            insert_var(scope_stack.top->table, statement->value, variable);
+        scope_stack.top->table = insert_var(scope_stack.top->table, statement->value, variable);
 
         break;
     }
@@ -1118,14 +1067,12 @@ static ErrorCode statement_check(ASTNode *statement) {
         node_t *variable_node =
             scope_stack_search(&scope_stack, statement->value);
         if (variable_node == NULL || variable_node->type != VARIABLE) {
-            error_exit("Assignment to an undefined variable", ERR_UNDEFINED,
-                       __LINE__);
+            error_exit("Assignment to an undefined variable", ERR_UNDEFINED, __LINE__);
         }
 
         data_var_t *variable = (data_var_t *)variable_node->data;
         if (!variable->is_modifiable) {
-            error_exit("Assignment to an immutable variable", ERR_ASSIGN,
-                       __LINE__);
+            error_exit("Assignment to an immutable variable", ERR_ASSIGN, __LINE__);
         }
 
         var_type assignment_type;
@@ -1235,13 +1182,11 @@ static ErrorCode cycle_check(ASTNode *cycle_node) {
             get_expression_type(cycle_node->children[i], &bound_type);
 
             if (bound_type != TYPE_INT) {
-                error_exit("For range and step must be Int", ERR_TYPE,
-                           __LINE__);
+                error_exit("For range and step must be Int", ERR_TYPE, __LINE__);
             }
         }
 
-        // a LITERAL zero step is error 10, a non-literal step is a runtime
-        // error 40 (codegen)
+        // a LITERAL zero step is error 10, a non-literal step is a runtime error 40 (codegen)
         if (step->type == AST_LITERAL && step->value != NULL &&
             strcmp(step->value, "0") == 0) {
             error_exit("For step must not be zero", ERR_OTHER, __LINE__);
@@ -1250,8 +1195,7 @@ static ErrorCode cycle_check(ASTNode *cycle_node) {
         // scope of the loop variable: new, Int, NOT modifiable
         scope_stack_push(&scope_stack, NULL);
         data_var_t *variable = create_variable(TYPE_INT, false, true);
-        scope_stack.top->table =
-            insert_var(scope_stack.top->table, loop_variable->value, variable);
+        scope_stack.top->table = insert_var(scope_stack.top->table, loop_variable->value, variable);
 
         // guards see the loop variable and must be Boolean
         for (size_t g = 0; g < guards->children_count; g++) {
@@ -1277,9 +1221,11 @@ static ErrorCode cycle_check(ASTNode *cycle_node) {
     return ERR_NONE;
 }
 
+
 //*******************/
 // 3. entry point //
 //*******************/
+
 
 ErrorCode semantic_check(ASTNode *program) {
     if (program == NULL) {

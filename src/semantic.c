@@ -65,9 +65,9 @@ static bool type_fits(var_type expected, var_type actual) {
 }
 
 // made by claude, differenciate between string, bool, int and double literal
-static var_type literal_type(const char *value) {
-    if (strcmp(value, "true") == 0 || strcmp(value, "false") == 0)
-        return TYPE_BOOL;
+static var_type literal_type(const char *value){
+	if (strcmp(value, "()") == 0) return TYPE_UNIT;
+    if (strcmp(value, "true") == 0 || strcmp(value, "false") == 0) return TYPE_BOOL;
 
     bool only_digits = (value[0] != '\0');
     bool looks_numeric =
@@ -195,11 +195,20 @@ static ErrorCode collect_functions(ASTNode *program) {
             child_index++;
         }
 
-        // the next child node must be return type
-        if (child_index + 2 != function->children_count ||
-            function->children[child_index]->type != AST_TYPE) {
-            error_exit("Invalid function return type node", ERR_OTHER,
-                       __LINE__);
+    //the next child node must be return type
+    if (child_index +2 != function->children_count || function->children[child_index]->type != AST_TYPE){
+        error_exit("Invalid function return type node", ERR_OTHER, __LINE__);
+    }
+
+    function_type = function->children[child_index];
+    data->return_type = convert_type(function_type->value);
+	function->data_type = data->return_type;
+    
+    //check main
+    if (data->is_main) {
+        int main_parameters = 0;
+        for (param_group_t *g = data->param_groups; g != NULL; g = g->next) {
+            main_parameters += g->param_num;
         }
 
         function_type = function->children[child_index];
@@ -619,6 +628,30 @@ static ErrorCode expression_check(ASTNode *expression) {
         function_check(expression);
         break;
 
+
+
+		case AST_IF: {
+            if (expression->children_count < 2 || expression->children_count > 3 ||
+                expression->children[0] == NULL || expression->children[1] == NULL) {
+                error_exit("Invalid if expression", ERR_INTERNAL, __LINE__);
+            }
+
+            expression_check(expression->children[0]);
+            var_type cond_type;
+            get_expression_type(expression->children[0], &cond_type);
+            if (cond_type != TYPE_BOOL) {
+                error_exit("If condition must be Boolean", ERR_TYPE, __LINE__);
+            }
+
+            block_check(expression->children[1]);
+            if (expression->children_count == 3 && expression->children[2] != NULL) {
+                block_check(expression->children[2]);
+            }
+            break;
+        }
+
+
+
     // valmem extention
     case AST_MEMBER_ACCESS:
         if (expression->children_count != 1) {
@@ -899,11 +932,43 @@ static ErrorCode get_expression_type(ASTNode *expression,
             error_exit("Unknown member", ERR_UNDEFINED, __LINE__);
         }
 
-        break;
-    }
+		case AST_IF: {
+            if (expression->children_count < 2 || expression->children_count > 3 ||
+                expression->children[0] == NULL || expression->children[1] == NULL) {
+                error_exit("Invalid if expression", ERR_INTERNAL, __LINE__);
+            }
 
-    default:
-        error_exit("Invalid expression node", ERR_INTERNAL, __LINE__);
+            var_type cond_type;
+            get_expression_type(expression->children[0], &cond_type);
+            if (cond_type != TYPE_BOOL) {
+                error_exit("If condition must be Boolean", ERR_TYPE, __LINE__);
+            }
+
+            var_type then_type = TYPE_UNIT;
+            var_type else_type = TYPE_UNIT;
+            bool then_returns = false;
+            bool else_returns = false;
+
+
+            if (then_returns && else_returns) {
+                *result_type = TYPE_UNIT;
+            } else if (then_returns) {
+                *result_type = else_type;
+            } else if (else_returns) {
+                *result_type = then_type;
+            } else if (then_type == else_type) {
+                *result_type = then_type;
+            } else if ((then_type == TYPE_INT && else_type == TYPE_DOUBLE) ||
+                       (then_type == TYPE_DOUBLE && else_type == TYPE_INT)) {
+                *result_type = TYPE_DOUBLE;
+            } else {
+                error_exit("Incompatible types in if expression", ERR_TYPE, __LINE__);
+            }
+            break;
+        }
+
+        default:
+            error_exit("Invalid expression node", ERR_INTERNAL, __LINE__);
     }
 
     expression->data_type = *result_type;

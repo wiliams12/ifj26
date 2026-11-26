@@ -9,6 +9,11 @@
 #include "ast.h"
 #include "symtable.h"
 
+/**
+ * @brief Generates IFJcode26 and prints it on stdout.
+ * @param root Main program ASTNode.
+ * @param global_symtable Global table of symbols.
+ */
 void generate_code(ASTNode *root, symtab_t global_symtable);
 
 #endif

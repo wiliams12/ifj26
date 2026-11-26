@@ -432,6 +432,15 @@ static ErrorCode reduce(ParserStack *stack) {
         }
 
         handle[2].node = NULL;
+	
+	} else if (count == 2 && handle[0].type == PARSER_STACK_TERMINAL &&
+               item_symbol(&handle[0]) == SYM_LPAREN &&
+               handle[1].type == PARSER_STACK_TERMINAL &&
+               item_symbol(&handle[1]) == SYM_RPAREN) {
+        // E -> ( )  (Unit literal)
+        result = ast_create(AST_LITERAL, "()");
+        if (result == NULL)
+            return ERR_INTERNAL;
 
     } else if (count == 3 && handle[0].type == PARSER_STACK_TERMINAL &&
                item_symbol(&handle[0]) == SYM_LPAREN &&

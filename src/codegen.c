@@ -3,9 +3,9 @@
  * Authors: Samuel Dinga (xdingas00)
  */
 
-#include "codegen.h"
 #include "ast.h"
 #include "bst.h"
+#include "codegen.h"
 #include "error.h"
 #include "symtable.h"
 #include <stddef.h>
@@ -13,32 +13,47 @@
 #include <stdlib.h>
 #include <string.h>
 
+/** Maximum number of active local variables tracked simultaneously in a
+ * function*/
 #define MAX_LOCAL_VARS 1024
 
+/**
+ * @brief Data sruct that represents an active local variable or parameter
+ */
 typedef struct {
-    const char *name;
-    int id;
-    int depth;
-    var_type type;
-    // TODO finish
+    const char *name; /* Original variable name */
+    int id;           /* Unique identifier used in variable naming (name$id) */
+    int depth;        /* Depth at which the variable was declared */
+    var_type type;    /* Data type of the variable */
 } var_info;
 
+/* Array of currently visible variables for variable shadowing resolution */
 static var_info vars[MAX_LOCAL_VARS];
-static int var_counter = 0;
-static int var_id_counter = 0;
-static int depth;
-static bool current_func_is_main = false;
-static var_type current_func_ret_type = TYPE_UNKNOWN;
-static symtab_t global_symtab = NULL;
 
-// TODO finish (other counters maybe bools)
+/* Current number of variables stored in vars[] */
+static int var_counter = 0;
+
+/* Counter assigning unique IDs to variables */
+static int var_id_counter = 0;
+
+/* Current block depth */
+static int depth;
+
+/* Indicates whether the now processed function is main */
+static bool current_func_is_main = false;
+
+/* Indicates what is the return type of the currently processed function */
+static var_type current_func_ret_type = TYPE_UNKNOWN;
+
+/* Pointer to global symbol table */
+static symtab_t global_symtab = NULL;
 
 /* Counter for generating unique labels (L_if_1, L_while_cond_2, ...) */
 static int label_counter = 0;
 
 /**
- * @brief Helper function to create labels.
- * @param prefix Holds the prefix type (if, else, ...)
+ * @brief Helper function to create unique labels.
+ * @param prefix Label description (if, else, ...)
  * @param output Tells us where to store the label.
  * @param out_size Size of the label including \0.
  */
@@ -46,9 +61,15 @@ void create_unique_label(const char *prefix, char *output, size_t out_size) {
     snprintf(output, out_size, "$%s_%d", prefix, label_counter++);
 }
 
+/**
+ * @brief Adds a variable to the vars[] array.
+ * @param name Variable name.
+ * @param id Unique variable identifier.
+ * @param type Data type of the variable.
+ */
 static void add_var(const char *name, int id, var_type type) {
     if (name == NULL)
-        return; /* Look for better alternatives */
+        return;
     if (var_counter >= MAX_LOCAL_VARS) {
         error_exit("Too many local variables", ERR_INTERNAL, __LINE__);
     }
@@ -59,11 +80,19 @@ static void add_var(const char *name, int id, var_type type) {
     var_counter++;
 }
 
+/**
+ * @brief Resets the vars[] array.
+ */
 static void clear_vars() {
     var_counter = 0;
     var_id_counter = 0;
 }
 
+/**
+ * @brief Searches for the innermost variable with the given name.
+ * @param name Name of the searched variable.
+ * @return Pointer to matching var_info entry or NULL if not found.
+ */
 static var_info *get_var(const char *name) {
     if (name == NULL)
         return NULL; /* Look for better alternatives */
@@ -77,6 +106,9 @@ static var_info *get_var(const char *name) {
     return ret;
 }
 
+/**
+ * @brief Prints the IFJcode26 header
+ */
 static void print_header() {
     printf(".IFJcode26\n"
            "DEFVAR GF@__TMP1\n"
@@ -86,29 +118,36 @@ static void print_header() {
            "JUMP $main\n");
 }
 
+/**
+ * @brief Goes through a function's AST block and declares all local and loop
+ * variables.
+ * @param block AST node of the function block.
+ */
 static void print_defvars(ASTNode *block) {
     if (block == NULL)
         return;
 
-    if (block->type == AST_VAR_DECL) {
+    if (block->type == AST_VAR_DECL) { /* Declaring function variables */
         block->var_id = var_id_counter;
         var_id_counter++;
         printf("DEFVAR LF@%s$%d\n", block->value, block->var_id);
-    } else if (block->type == AST_FOR) {
+    } else if (block->type == AST_FOR) { /* Declaring loop variables */
         block->var_id = var_id_counter;
         var_id_counter++;
         printf("DEFVAR LF@%s$%d\n", block->children[0]->value, block->var_id);
         printf("DEFVAR LF@__for_end$%d\n", block->var_id);
         printf("DEFVAR LF@__for_step$%d\n", block->var_id);
     }
-
+    /* Calling this function on all children to cover the whole block */
     for (size_t i = 0; i < block->children_count; i++) {
-        print_defvars(
-            block->children[i]); // Do recursively to search through the whole
-                                 // block not only the first layer of children
+        print_defvars(block->children[i]);
     }
 }
 
+/**
+ * @brief Pushes an integer literal on data stack.
+ * @param raw Raw string representation of the integer value.
+ */
 static void push_int_literal(const char *raw) {
     printf("PUSHS int@");
     if (raw != NULL) {
@@ -121,6 +160,10 @@ static void push_int_literal(const char *raw) {
     putchar('\n');
 }
 
+/**
+ * @brief Pushes a double literal on data stack.
+ * @param raw Raw string representation of the float literal.
+ */
 static void push_double_literal(const char *raw) {
     if (raw == NULL) {
         printf("PUSHS float@0x0p+0\n");
@@ -141,6 +184,10 @@ static void push_double_literal(const char *raw) {
     printf("PUSHS float@%a\n", value);
 }
 
+/**
+ * @brief Pushes a string literal on data stack.
+ * @param raw Raw string literal.
+ */
 static void push_string_literal(const char *raw) {
     printf("PUSHS string@");
     if (raw != NULL) {
@@ -157,13 +204,24 @@ static void push_string_literal(const char *raw) {
     putchar('\n');
 }
 
+/* Forward declarations of function used before their definition */
 static void gen_expression(ASTNode *expr);
 static void gen_block(ASTNode *block, bool keep_val);
 
+/**
+ * @brief Generates code for a function call, pushes arguments left-to-right on
+ * the data stack.
+ *
+ * Performes 'int' to 'double' conversion when an argument of 'TYPE_INT' is
+ * passed to a parameter declared as 'TYPE_DOUBLE' in the global symbol table.
+ *
+ * @param call AST node of type 'AST_FUNCTION_CALL'.
+ */
 static void gen_function_call(ASTNode *call) {
     if (call == NULL)
         return;
 
+    /* Search the symtable for function inforamation */
     data_func_t *f = NULL;
     if (global_symtab != NULL) {
         node_t *f_sym = symtab_search(global_symtab, call->value);
@@ -174,12 +232,15 @@ static void gen_function_call(ASTNode *call) {
 
     param_group_t *group = (f != NULL) ? f->param_groups : NULL;
 
+    /* Goes through all AST_ARGUMENT_LIST type AST nodes and pushes arguments
+     * onto stack*/
     for (size_t i = 0; i < call->children_count; i++) {
         ASTNode *args = call->children[i];
         if (args->type == AST_ARGUMENT_LIST) {
             param_t *params = (group != NULL) ? group->params : NULL;
             for (size_t j = 0; j < args->children_count; j++) {
                 gen_expression(args->children[j]);
+                /* Compare the data types. If necessary convert int to float */
                 if (params != NULL && params->type == TYPE_DOUBLE &&
                     args->children[j]->data_type == TYPE_INT) {
                     printf("INT2FLOATS\n");
@@ -197,6 +258,16 @@ static void gen_function_call(ASTNode *call) {
     printf("CALL $%s\n", call->value);
 }
 
+/**
+ * @brief Makes sure that the numbers pushed on the stack are the correct type
+ * for mixed int/float binary operations.
+ *
+ * Assumes that the left operand was pushed first.
+ * Convert the 'int' operand to 'float'.
+ *
+ * @param left AST node of the left operand.
+ * @param right AST node of the right operand.
+ */
 static void correct_number_types(ASTNode *left, ASTNode *right) {
     if (left == NULL || right == NULL)
         return;
@@ -209,6 +280,14 @@ static void correct_number_types(ASTNode *left, ASTNode *right) {
     }
 }
 
+/**
+ * @brief Generates stack-based instuctions for evaluating an expression AST
+ * node.
+ *
+ * Leaves the resulting value on top of the data stack.
+ *
+ * @param expr AST node of the evaluated expression.
+ */
 static void gen_expression(ASTNode *expr) {
     if (expr == NULL)
         return;
@@ -266,7 +345,7 @@ static void gen_expression(ASTNode *expr) {
         ASTNode *right = expr->children[1];
         char *op = expr->value;
 
-        /* Short && BOOLTHEN */
+        /* Short && (BOOLTHEN) */
         if (strcmp(op, "&&") == 0) {
             char lbl_false[64], lbl_end[64];
             create_unique_label("and_false", lbl_false, sizeof(lbl_false));
@@ -285,7 +364,7 @@ static void gen_expression(ASTNode *expr) {
             break;
         }
 
-        /* Short || BOOLTHEN */
+        /* Short || (BOOLTHEN) */
         if (strcmp(op, "||") == 0) {
             char lbl_true[64], lbl_end[64];
             create_unique_label("or_true", lbl_true, sizeof(lbl_true));
@@ -378,7 +457,7 @@ static void gen_expression(ASTNode *expr) {
         break;
     }
 
-    /* CONSTROL IF */
+    /* Conditional 'if-then-else' expression (CONTROL) */
     case AST_IF: {
         char lbl_else[64], lbl_end[64];
         create_unique_label("if_expr_else", lbl_else, sizeof(lbl_else));
@@ -412,6 +491,13 @@ static void gen_expression(ASTNode *expr) {
     }
 }
 
+/**
+ * @brief Pops function arguments from data stack to local variables in reverse
+ * order. Because callers push arguments left-to-right, the rightmost argument
+ * is popped first.
+ *
+ * @param AST node of type 'AST_PARAMETER_LIST' containing parameters.
+ */
 static void pop_args_from_stack(ASTNode *params) {
     if (params == NULL)
         return;
@@ -421,6 +507,15 @@ static void pop_args_from_stack(ASTNode *params) {
     }
 }
 
+/**
+ * @brief Generates instructions for a 'for' loop (CONTROL).
+ *
+ * Supports inclusive 'to' and exclusive 'until' bounds, positive and negative
+ * steps, checking for zero step (EXIT int@40) and optional loop guads (if).
+ *
+ * @param for_node AST node of type 'AST_FOR'.
+ * @param keep_value If true pushes 'nil@nil' onto stack after loop ends.
+ */
 static void gen_for(ASTNode *for_node, bool keep_value) {
     int id = for_node->var_id;
     char *var_name = for_node->children[0]->value;
@@ -486,6 +581,7 @@ static void gen_for(ASTNode *for_node, bool keep_value) {
     }
 
     printf("LABEL %s\n", lbl_guards);
+    /* Increasing the level of depth */
     depth++;
     add_var(var_name, id, TYPE_INT);
 
@@ -500,9 +596,12 @@ static void gen_for(ASTNode *for_node, bool keep_value) {
 
     gen_block(body, false);
 
+    /* Removing all active variables on the current depth level */
     while (var_counter > 0 && vars[var_counter - 1].depth == depth) {
         var_counter--;
     }
+
+    /* Decreasing the level of depth */
     depth--;
 
     /* Cycle step */
@@ -517,6 +616,11 @@ static void gen_for(ASTNode *for_node, bool keep_value) {
     }
 }
 
+/**
+ * @brief Generates instructions for a statement inside a block.
+ * @param func_part AST node representing a statement to generate.
+ * @param keep_value Tells us whether to keep the statement's resulting value.
+ */
 static void gen_func_part(ASTNode *func_part, bool keep_value) {
     if (func_part == NULL)
         return;
@@ -539,6 +643,8 @@ static void gen_func_part(ASTNode *func_part, bool keep_value) {
             printf("INT2FLOATS\n");
         }
 
+        /* Determines the data type of the variabe if its type is 'TYPE_UNKNOWN'
+         * or 'TYPE_ANY' */
         var_type final = (func_part->data_type != TYPE_UNKNOWN &&
                           func_part->data_type != TYPE_ANY)
                              ? func_part->data_type
@@ -581,6 +687,7 @@ static void gen_func_part(ASTNode *func_part, bool keep_value) {
         }
         break;
 
+    /* Return in the middle of the function */
     case AST_RETURN:
         if (current_func_is_main) {
             if (func_part->children_count > 0) {
@@ -616,10 +723,12 @@ static void gen_func_part(ASTNode *func_part, bool keep_value) {
         create_unique_label("if_end", lbl_end, sizeof(lbl_end));
 
         gen_expression(func_part->children[0]);
+        /* Deciding whether the expression is true or false */
         printf("PUSHS bool@true\n"
-               "JUMPIFNEQS %s\n",
+               "JUMPIFNEQS %s\n", /* If false jump to lbl_else */
                lbl_else);
 
+        /* If 'true' block */
         gen_block(func_part->children[1], keep_value);
         if (keep_value && func_part->data_type == TYPE_DOUBLE &&
             func_part->children[1]->data_type == TYPE_INT) {
@@ -627,7 +736,9 @@ static void gen_func_part(ASTNode *func_part, bool keep_value) {
         }
         printf("JUMP %s\n", lbl_end);
 
+        /* If 'false-else' block */
         printf("LABEL %s\n", lbl_else);
+        /* Check if there even is an 'else' block */
         if (func_part->children_count > 2) {
             gen_block(func_part->children[2], keep_value);
             if (keep_value && func_part->data_type == TYPE_DOUBLE &&
@@ -647,7 +758,9 @@ static void gen_func_part(ASTNode *func_part, bool keep_value) {
         create_unique_label("while_beg", lbl_beg, sizeof(lbl_beg));
         create_unique_label("while_end", lbl_end, sizeof(lbl_end));
 
+        /* Begin */
         printf("LABEL %s\n", lbl_beg);
+        /* Check condition */
         gen_expression(func_part->children[0]);
         printf("PUSHS bool@true\n"
                "JUMPIFNEQS %s\n",
@@ -674,6 +787,16 @@ static void gen_func_part(ASTNode *func_part, bool keep_value) {
     }
 }
 
+/**
+ * @brief Generates code for the given block and manages variable depth level.
+ *
+ * Increments the depth on entry and removes all active local variables on exit.
+ * If 'keep_val' is true, it preserves the result of the final statement on the
+ * data stack.
+ *
+ * @param block AST node of type 'AST_BLOCK'.
+ * @param keep_val If true, preserves the value of the final statement on stack.
+ */
 static void gen_block(ASTNode *block, bool keep_val) {
     if (block == NULL || block->children_count == 0) {
         if (keep_val) {
@@ -696,17 +819,27 @@ static void gen_block(ASTNode *block, bool keep_val) {
     depth--;
 }
 
+
+/**
+ * @brief Generates the instructions for a user-defined function or '@main'.
+ *
+ * Sets up the local frame, declares all parameters and local variables, pops
+ * arguments from the data stack, generates the function body and generates
+ * 'EXIT' or 'RETURN'
+ *
+ * @param function AST node of type 'AST_FUNCTION'.
+ */
 static void gen_function(ASTNode *function) {
 
+    /* function->children = [..., PARAM_LIST, PARAM_LIST, BLOCK] */
     ASTNode *block = function->children[function->children_count - 1];
 
+    /* Resets the array of active local variables */
     clear_vars();
     depth = 0;
 
     current_func_is_main = function->is_main;
     current_func_ret_type = function->data_type;
-    /* !!! ACHTUNG !!! consult with sem_anal, or implement searching in symtab
-     */
 
     if (function->is_main) {
         printf("LABEL $main\n");
@@ -714,9 +847,11 @@ static void gen_function(ASTNode *function) {
         printf("LABEL $%s\n", function->value);
     }
 
+    /* Creates the local frame */
     printf("CREATEFRAME\n"
            "PUSHFRAME\n");
 
+    /* Declaring argument variables */
     for (size_t i = 0; i < function->children_count; i++) {
         ASTNode *child = function->children[i];
         if (child != NULL && child->type == AST_PARAMETER_LIST) {
@@ -732,18 +867,24 @@ static void gen_function(ASTNode *function) {
         }
     }
 
+    /* Declaring local and loop variables */
     print_defvars(block);
 
+    /* Popping argument values from the data stack */
     for (int i = function->children_count - 1; i >= 0; i--) {
         ASTNode *child = function->children[i];
         if (child != NULL && child->type == AST_PARAMETER_LIST) {
-            pop_args_from_stack(child); // In order or in reverse???? Achtung!!!
+            pop_args_from_stack(child);
         }
     }
 
+    /* Has unit return value */
     bool is_unit = (function->is_main || (function->data_type == TYPE_UNIT));
+
+    /* Generates the function block */
     gen_block(block, !is_unit);
 
+    /* Main function clears the data stack and exits the program */
     if (current_func_is_main) {
         printf("POPFRAME\n"
                "CLEARS\n"
@@ -760,6 +901,9 @@ static void gen_function(ASTNode *function) {
     }
 }
 
+/**
+ * #brief Generates all built-in functions.
+ */
 static void print_builtin_functions() {
     /* print(value: Any): Unit */
     printf("\nLABEL $print\n"
@@ -933,11 +1077,17 @@ static void print_builtin_functions() {
            "RETURN\n");
 }
 
+/**
+ * @brief Generates IFJcode26 and prints it on stdout
+ * @param root Main program ASTNode.
+ * @param global_symtable Global table of symbols.
+ */
 void generate_code(ASTNode *root, symtab_t global_symtable) {
     if (root == NULL || root->type != AST_PROGRAM)
         return;
 
     global_symtab = global_symtable;
+    /* Prints the mandatory IFJcode26 header */
     print_header();
 
     for (size_t i = 0; i < root->children_count; i++) {

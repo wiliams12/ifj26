@@ -1,5 +1,0 @@
-#!/bin/sh
-
-# Vilém Učík - xucikvi00
-
-gcc -std=c11 -Wall -Wextra -pedantic src/*.c -I./src -I./test -o compiler_test_build

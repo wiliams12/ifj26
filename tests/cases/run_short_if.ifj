@@ -1,8 +1,0 @@
-import ifj26.*
-
-@main
-def run(): Unit =
-    val x = 2
-    if x == 2 then print("yes")
-    if x == 3 then print("no")
-    print("end")

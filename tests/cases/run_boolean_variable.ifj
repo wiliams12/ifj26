@@ -1,6 +1,0 @@
-import ifj26.*
-
-@main
-def run(): Unit =
-    val b: Boolean = 3 > 2
-    if b then print("t") else print("f")

@@ -1,7 +1,0 @@
-import ifj26.*
-
-@main
-def run(): Unit =
-    var r = 1
-    for i <- 1 to 10 do r = r * 2
-    print(r)

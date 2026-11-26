@@ -1,5 +1,0 @@
-import foo.*
-
-@main
-def run(): Unit =
-    print(1)

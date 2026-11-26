@@ -1,9 +1,0 @@
-import ifj26.*
-
-@main
-def run(): Unit =
-    print(-3 + 5)
-    print(" ")
-    print(0 - -4)
-    print(" ")
-    print(-(2 * 3))

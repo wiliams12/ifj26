@@ -116,6 +116,7 @@ static block_result_t statement_result(ASTNode *statement) {
     case AST_IF: {
         block_result_t then_result =
             block_result(statement->children[1]);
+        statement->children[1]->data_type = then_result.type;
 
         block_result_t else_result = {TYPE_UNIT, false};
 
@@ -127,9 +128,11 @@ static block_result_t statement_result(ASTNode *statement) {
             } else {
                 else_result = block_result(else_branch);
             }
+            else_branch->data_type = else_result.type;
         }
 
         result = combine_branches(then_result, else_result);
+        statement->data_type = result.type;
         break;
     }
 

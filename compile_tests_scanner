@@ -1,4 +1,0 @@
-#!/bin/sh
-
-# Vilém Učík - xucikvi00
-gcc -std=c11 -Wall -Wextra test/compiler-test.c test/scanner-test.c src/scanner.c src/scanner_stack.c  -I./src -I./test -o scanner_test_build

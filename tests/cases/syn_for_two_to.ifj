@@ -1,0 +1,5 @@
+import ifj26.*
+
+@main
+def run(): Unit =
+    for i <- 1 to 5 to 7 do print(i)

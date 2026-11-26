@@ -1,0 +1,9 @@
+import ifj26.*
+
+def a(x: Int): Int = b(x) + 1
+
+def b(x: Int): Int = x * 2 + 1
+
+@main
+def run(): Unit =
+    print(a(3))

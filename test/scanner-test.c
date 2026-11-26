@@ -125,34 +125,68 @@ const char *get_token_name(enum token_type type) {
     }
 }
 
-int scanner_test(void) {
-    FILE *input = fopen("./ifj26.txt", "r");
-    if (input == NULL) {
-        fprintf(stderr, "Error: Could not open ifj26.txt\n");
-        return 1;
+static void print_source_file(FILE *input) {
+    printf("--- Source ---\n");
+    int ch;
+    int line = 1;
+    int at_line_start = 1;
+
+    while ((ch = fgetc(input)) != EOF) {
+        if (at_line_start) {
+            printf("%3d | ", line++);
+            at_line_start = 0;
+        }
+        putchar(ch);
+        if (ch == '\n') {
+            at_line_start = 1;
+        }
     }
 
-    scanner_init();
+    if (!at_line_start) {
+        putchar('\n');
+    }
+    printf("--- Tokens ---\n");
+    rewind(input);
+}
 
-    struct Token t;
+int scanner_test(void) {
+    const char *test_files[] = {"./run_comment_after_header.ifj",
+                                "./run_comments.ifj",
+                                "./run_mutual_recursion_boolean.ifj"};
+    const int num_files = sizeof(test_files) / sizeof(test_files[0]);
 
-    do {
-        t = next_token(input);
-
-        printf("Token: %-20s", get_token_name(t.type));
-
-        if (t.value != NULL) {
-            printf(" | Value: \"%s\"", t.value);
-
-            free(t.value);
-            t.value = NULL;
+    for (int i = 0; i < num_files; i++) {
+        FILE *input = fopen(test_files[i], "r");
+        if (input == NULL) {
+            fprintf(stderr, "Error: Could not open %s\n", test_files[i]);
+            return 1;
         }
+
+        printf("=== %s ===\n", test_files[i]);
+        print_source_file(input);
+
+        scanner_init();
+
+        struct Token t;
+        do {
+            t = next_token(input);
+
+            printf("Token: %-20s", get_token_name(t.type));
+
+            if (t.value != NULL) {
+                printf(" | Value: \"%s\"", t.value);
+
+                free(t.value);
+                t.value = NULL;
+            }
+            printf("\n");
+
+        } while (t.type != TOK_EOF);
+
+        scanner_free();
+        fclose(input);
         printf("\n");
-
-    } while (t.type != TOK_EOF);
-
-    scanner_free();
-    fclose(input);
+    }
 
     return 0;
 }

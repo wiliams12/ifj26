@@ -1,7 +1,0 @@
-import ifj26.*
-
-@main
-def run(): Unit =
-    val s = """ab
-cd"""
-    print(strLength(s))

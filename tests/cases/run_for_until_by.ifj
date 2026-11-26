@@ -1,5 +1,0 @@
-import ifj26.*
-
-@main
-def run(): Unit =
-    for i <- 0 until 10 by 3 do print(i)

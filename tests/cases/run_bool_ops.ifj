@@ -1,9 +1,0 @@
-import ifj26.*
-
-@main
-def run(): Unit =
-    print(1 < 2 && 2 < 3)
-    print(" ")
-    print(1 > 2 || 2 > 1)
-    print(" ")
-    print(!(1 > 2))
